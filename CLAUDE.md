@@ -65,6 +65,15 @@ Roles with no dedicated subagent type run as `general-purpose` with a persona br
 - Role agents report back concisely; Coordinator synthesizes, never dumps raw outputs.
 - AI-usage notes: high-level only. Three headings (delegated / overridden / not trusted), 3-5 bullets each, concrete examples only when they show real judgment. Jot candidates as they happen; condense at the end. Readers should finish it in under a minute.
 
+## Scope and conventions
+
+- **Scope**: core + Bonus 1 (query endpoint) + Bonus 2 (NL layer). Going deeper (pick 1-2, TBD): data realism, NL-to-SQL guardrails.
+- **Deadline**: 2026-11-30 end of day. Plan by day; cut scope before cutting quality.
+- **Language**: code, README, docs, commits in English.
+- **Commits**: Conventional Commits.
+- **Decisions**: short ADRs in `docs/adr/` (public, what evaluators read). Working notes in the vault; Documentation Owner condenses vault → ADRs/README.
+- **Constraints**: quality bar lives in `CONSTRAINTS.md`; never weaken it without an ADR.
+
 ## Tooling
 
 - **codebase-memory-mcp**: structural context. Project `home-tavares-Documents-personal-proj_sh` (root `proj_sh`, covers this repo). Use `search_graph` / `trace_path` / `get_code_snippet` before grepping; re-run `index_repository` after large changes (nothing indexed yet beyond scaffold).
