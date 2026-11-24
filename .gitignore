@@ -1,0 +1,33 @@
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# node
+node_modules/
+
+# data / local storage volumes
+data/
+*.parquet
+*.duckdb
+*.db
+
+# docker
+docker-compose.override.yml
+
+# editor / os
+.idea/
+.vscode/
+.DS_Store
+
+# claude local
+.claude/settings.local.json
