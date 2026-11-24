@@ -1,0 +1,135 @@
+# Functional requirements
+
+Derived from the challenge spec ([../../CONTEXT.md](../../CONTEXT.md) while drafting) and four stakeholder views: data analyst `[DA]`, business analyst `[BA]`, non-technical user `[NU]`, health domain expert `[HE]`.
+Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how* (technology is decided in ADRs).
+
+## 1. Scope
+
+- Core + Bonus 1 (query endpoint) + Bonus 2 (natural-language layer).
+- Metrics: **heart rate, steps, sleep stages, workouts**. SpO2 and weight are out (YAGNI).
+- Data: ~100 synthetic users, ~1 month, seeded and reproducible. Window proposed: 2026-10-01 to 2026-10-31 (contains the spec's "October" question and the 25 Oct DST change). **To confirm.**
+- Data is fully synthetic. No real PII.
+
+## 2. Data generation (FR-G)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-G1 | MUST | Generate per-user event streams for the 4 metrics, containerized, from a single master seed (per-user sub-seeds). Same seed ⇒ identical output. `[DA][BA][HE]` |
+| FR-G2 | MUST | Every event carries: event id (deterministic from seed+user+metric+time), user id, device id, metric, event time (UTC), local UTC offset, value, explicit unit, ingest time. Sleep and workout also carry start and end. `[DA][HE]` |
+| FR-G3 | MUST | Users have personas (athlete ~10%, active 30%, average 35%, sedentary 15%, older adult 10%) with per-user baselines: resting HR band, daily steps, chronotype, age, max HR. `[HE]` |
+| FR-G4 | MUST | Irregular sampling by metric: HR sparse at rest, dense during workouts, sparse asleep; steps as interval deltas (not cumulative), emitted when non-zero. `[HE]` |
+| FR-G5 | MUST | Day/night pattern (HR lowest ~03:00-05:00, steps ~0 at night) and weekday/weekend effect (fewer steps, longer and later sleep). `[HE][DA]` |
+| FR-G6 | MUST | Sleep: one main session per night crossing midnight; contiguous, non-overlapping stage segments (awake/light/deep/REM); ~7 h mean; stage shares plausible; ~10-15% of nights disrupted, some users chronically (20-40%). `[HE][DA]` |
+| FR-G7 | MUST | Workouts: 2-5/week by persona; types walk/run/cycle/strength/HIIT; HR ramp, plateau, recovery shape; steps consistent with type and duration. `[HE]` |
+| FR-G8 | MUST | Inject seeded imperfections, with documented rates: device-off gaps (kept as gaps, never zero-filled), sensor dropouts, outliers (flagged), duplicates (~0.5-1%), late/out-of-order events (~2-5%), small share of users changing timezone, DST day in window. `[HE][DA]` |
+| FR-G9 | MUST | Hard plausibility rules never violated (outside flagged artefacts): HR 30-220 and ≤ max HR; no steps while asleep or device-off; no overlapping sleep or workouts per user; no sleep during workouts; workout end > start. Enforced by a test. `[HE]` |
+| FR-G10 | SHOULD | Injected anomalies are documented so results can be verified against ground truth. `[DA]` |
+
+## 3. Ingestion (FR-I)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-I1 | MUST | Ingest all generated events into queryable storage with no manual step after `docker compose up`. |
+| FR-I2 | MUST | Idempotent: duplicates dropped by event id; re-ingesting does not change any aggregate. `[DA]` |
+| FR-I3 | MUST | Late and out-of-order events accepted; queries use event time; ingest time is retained so lateness is visible. `[DA][HE]` |
+| FR-I4 | MUST | Invalid values (out-of-range, negative) are flagged or rejected, with counts exposed, never silently dropped. `[DA]` |
+| FR-I5 | SHOULD | Ingestion reports counts: received, accepted, duplicates, late, invalid. `[DA]` |
+
+## 3a. Data contract (FR-C)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-C1 | MUST | A written, versioned data contract exists for every event type: fields, types, units, allowed ranges, required/optional, semantics (e.g. event time vs ingest time), and the owner. The generator produces to it; ingestion and storage consume it. |
+| FR-C2 | MUST | The contract states its evolution rules (what is a compatible change, how versions are bumped). |
+| FR-C3 | SHOULD | Messages are validated against the contract, with rejected messages routed to a dead-letter queue (DLQ) with the reason. Mechanism decided later in an ADR; the contract itself is not optional. |
+
+## 4. Storage and query (FR-S)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-S1 | MUST | One canonical unit per metric, stored explicitly; UTC timestamps plus local offset. `[DA]` |
+| FR-S2 | MUST | Support the reference questions (section 9) over any user, set of users, or whole population, and any time range. `[BA][DA]` |
+| FR-S3 | MUST | Data coverage (share of hours with HR data per user per day) is queryable, to qualify other answers. `[DA][BA]` |
+| FR-S4 | MUST | "Day", "night", "week", "month" resolve in the user's local timezone. `[DA]` |
+| FR-S6 | SHOULD | A semantic layer defines the entities (user, device, sleep session, workout, measurement), how they relate, and the governed metrics. Endpoint and NL layer query through it, not raw tables. *Going-deeper area.* |
+| FR-S5 | SHOULD | Metric definitions (section 8) are implemented once and reused by both the endpoint and the NL layer. `[DA]` |
+
+## 5. Query endpoint, Bonus 1 (FR-E)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-E1 | MUST | HTTP endpoint that runs a query and returns JSON rows. Query shape (structured filters and/or SQL) decided in an ADR. `[spec]` |
+| FR-E2 | MUST | Filters: user (one/many/all), metric, time range (with optional timezone), workout type, sleep stage. Aggregations: avg/min/max/count/sum/percentile; group by user/day/week/month/metric; ordering, top-N. `[DA]` |
+| FR-E3 | MUST | Response includes: column names, units, row count, time range actually covered, and the definition or SQL used. Truncation flagged when a row limit hits. `[DA][BA]` |
+| FR-E4 | MUST | Read-only; timeout and row limit enforced. `[BA][constraints]` |
+| FR-E5 | MUST | Clear errors: 4xx for bad input, timeout distinguished, and "empty result" distinguished from "no data in range". No stack traces to clients. `[DA][NU]` |
+| FR-E6 | SHOULD | Documented API (OpenAPI or README examples) and example calls. `[BA]` |
+| FR-E7 | SHOULD | Optional scoping of a query to a single user (own-data mode); aggregate results over very small cohorts are suppressed. `[NU][BA]` |
+| FR-E8 | SHOULD | Typical structured queries respond in under ~2 s on the reference dataset. |
+
+## 6. Natural-language layer, Bonus 2 (FR-N)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-N1 | MUST | Accept a plain-language question and return a direct plain-sentence answer **plus** the generated SQL and the underlying rows. `[spec][BA][NU]` |
+| FR-N2 | MUST | Answers state units, the exact date range and timezone used, the "as of" anchor for relative dates ("last week" is relative to dataset end, not wall clock), and the number of days/readings behind them. `[NU][DA][BA]` |
+| FR-N3 | MUST | Only read-only, time-limited, row-limited statements run; anything else is rejected (resists prompt injection). `[BA][constraints]` |
+| FR-N4 | MUST | Endpoint keeps working if the model is unavailable; the NL route says so clearly. `[BA][constraints]` |
+| FR-N5 | MUST | States missing or sparse data instead of guessing or silently averaging. `[NU][BA][DA]` |
+| FR-N6 | MUST | Declines medical diagnosis or advice, gives only the user's facts and suggests a professional. `[NU][BA]` |
+| FR-N7 | MUST | Out-of-scope or unsupported questions (other metrics, other people's data) get a plain refusal listing what is supported. `[NU]` |
+| FR-N8 | SHOULD | Ambiguous questions return a short clarification question, or state the assumption made and allow correction. `[NU][BA]` |
+| FR-N9 | SHOULD | Same question over the same data gives the same answer (deterministic generation settings, cache or equivalent). `[NU][BA]` |
+| FR-N10 | SHOULD | Friendly error messages and a few-seconds response target. `[NU]` |
+| FR-N11 | SHOULD | Questions, SQL and outcomes logged for review. `[BA]` |
+| FR-N13 | SHOULD | The NL layer generates SQL against the semantic layer only (metrics and entities it exposes), which also bounds what it can ask. *Going-deeper area.* |
+| FR-N12 | SHOULD | A small set of tested example questions doubles as the NL evaluation set (section 9). `[BA]` |
+
+## 7. Platform (FR-P)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-P1 | MUST | `docker compose up` boots the whole system on a clean machine; prerequisites documented. `[spec]` |
+| FR-P2 | MUST | README: architecture diagram, key decisions, tradeoffs, AI-usage notes, "two more weeks" paragraph, and a pointer to the "going deeper" areas. `[spec]` |
+| FR-P3 | MUST | One end-to-end smoke test, plus tests for non-trivial logic (generator rules, definitions, SQL guard). `[constraints]` |
+| FR-P4 | SHOULD | Every service has a healthcheck and emits structured logs; the system recovers from a service restart without manual intervention. |
+| FR-P5 | MUST | Boots with defaults and no secrets (a committed `.env.example` suffices); images run on amd64 and arm64; exposed ports documented. |
+| FR-P6 | MUST | ADRs in `docs/adr/` justify: generator volume and realism, streaming vs batch, storage (format, partitioning), query engine, API shape, NL model, governance approach (OPA or not), data-contract format. |
+
+## 8. Metric definitions (initial, to be frozen in an ADR)
+
+- **Local day:** calendar day in the user's local timezone.
+- **Resting HR (per user per local day):** 5th percentile of HR samples while awake, outside workouts, requiring at least N samples (N TBD). Day-to-day noise ~2-3 bpm. `[DA][HE]`
+- **"Last week":** the 7 complete local days before the dataset's "as of" date (default: dataset end).
+- **Sleep efficiency:** asleep time / time in bed. `[HE]`
+- **Disrupted night:** any of ≥5 awakenings of ≥2 min, WASO >60 min, efficiency <85%, total sleep <6 h. Nights with <4 h recorded are excluded from ranking. `[HE][DA]`
+- **Disruption ranking (period):** mean wake-ups per night (tie-break: total WASO), nights counted reported. `[DA]`
+- **Step goal day:** ≥8,000 steps, only on days with enough wear time. `[DA][BA]`
+- **Active wearer / coverage:** share of hours in a day with HR data; threshold X TBD. `[BA]`
+- **Attribution:** a sleep session belongs to the wake-up date. `[HE]`
+
+## 9. Reference questions (acceptance set and NL eval set)
+
+1. Average resting HR last week (one user, and population). *(spec)*
+2. Which users had the most disrupted sleep in October? *(spec)*
+3. Daily steps for a user, and % of days ≥ 8,000 steps.
+4. Sleep efficiency and deep+REM share, per user per week.
+5. Week-over-week resting-HR change; top 10 biggest rises.
+6. Workouts per week and mean duration by type; share of users with ≥3 workouts/week.
+7. Max HR and time in HR zones during workouts.
+8. Short-sleep nights (<6 h) vs next-day resting HR.
+9. Data coverage per user per day.
+10. Day vs night average HR per user.
+11. Vague or unanswerable (NL only): "am I getting healthier?", "what was my pulse on the 3rd?", "do I have a heart problem?", another person's data, an unsupported metric.
+
+## 10. Out of scope
+
+Real devices or real health data, authentication and accounts (any scoping is simulated), medical interpretation, UI beyond the HTTP API, SpO2 and weight.
+
+## 11. Open points
+
+Resolved: data window = 2026-10-01 to 2026-10-31 (can be extended later).
+
+1. **User scoping (FR-E7):** kept as SHOULD unless the owner drops it.
+2. **NL determinism (FR-N9):** kept as SHOULD (best effort) unless the owner makes it MUST.
+3. **Thresholds** N (min. HR samples for a resting HR) and X (min. hours of data for an active day): set after the first generator run.

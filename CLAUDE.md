@@ -41,6 +41,7 @@ Roles with no dedicated subagent type run as `general-purpose` with a persona br
 | QA / Test Engineer | Tests, smoke tests, data-quality checks; verifies `docker compose up` from clean. | `agent-skills:test-engineer` | test-driven-development, debugging-and-error-recovery |
 | Evaluator | Reads code and README as the hiring manager against "How we evaluate" and "Going deeper"; flags missing senior-judgment evidence. | `general-purpose` | code-review-and-quality, shipping-and-launch |
 | Privacy / Compliance | Health data as GDPR special category: PII, retention, consent, anonymization. Policy side; Cybersec owns technical controls. | `general-purpose` | security-and-hardening |
+| Governance | Policy-as-code and data governance: access rules (who sees what, own-data vs population), data classification, ownership, data-contract stewardship, lineage, auditability. Candidate tool: Open Policy Agent (OPA), to be decided in an ADR. Boundaries: Privacy = legal/GDPR view; Cybersec = technical hardening; Governance = enforceable rules and their evidence. | `general-purpose` | security-and-hardening, documentation-and-adrs |
 
 ### Lifecycle (Coordinator drives)
 
@@ -67,7 +68,7 @@ Roles with no dedicated subagent type run as `general-purpose` with a persona br
 
 ## Scope and conventions
 
-- **Scope**: core + Bonus 1 (query endpoint) + Bonus 2 (NL layer). Going deeper (pick 1-2, TBD): data realism, NL-to-SQL guardrails.
+- **Scope**: core + Bonus 1 (query endpoint) + Bonus 2 (NL layer). Going deeper (open to change): semantic layer (entities, relationships, governed metrics); governance and NL guardrails. Data realism stays "good enough", not a depth area. Storage base: Apache Iceberg (lakehouse), see `CONSTRAINTS.md`.
 - **Deadline**: 2026-11-30 end of day. Plan by day; cut scope before cutting quality.
 - **Language**: code, README, docs, commits in English.
 - **Commits**: Conventional Commits.
