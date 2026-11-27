@@ -74,7 +74,7 @@ Tradeoff: more credentials and policies to manage, and one Iceberg catalog locat
 
 An Iceberg REST catalog service rather than a JDBC catalog: several engines share one API and one set of access rules, and governance is a depth area. Alternatives (Lakekeeper, Nessie, Unity Catalog, Gravitino, JDBC) and the tradeoffs are in [ADR 0001](docs/adr/0001-iceberg-catalog-polaris.md). Two things we found by building it: the in-memory metastore loses the catalog on restart, so Postgres is required; and without STS on the object store Polaris cannot vend credentials, so engines use static S3 keys and access control sits at the catalog and query layers.
 
-TBD: remaining decisions (streaming, engine, NL layer). Decision records: [docs/adr/](docs/adr/README.md).
+Query engine: Trino 484, single node, reading and writing Iceberg through Polaris (tested). TBD: remaining decisions (streaming, NL layer). Decision records: [docs/adr/](docs/adr/README.md).
 
 ## AI usage
 

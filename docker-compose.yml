@@ -2,3 +2,4 @@
 include:
   - components/seaweedfs/compose.yaml
   - components/polaris/compose.yaml
+  - components/trino/compose.yaml
