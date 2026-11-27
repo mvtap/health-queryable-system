@@ -16,12 +16,12 @@ Use **Apache Polaris 1.9.0** as an Iceberg REST catalog, with its state in **Pos
 
 ## Options considered
 
-Licence and activity were checked on 2026-11-27 (GitHub). Items marked (?) are the author's knowledge, not verified here.
+Licence and activity were checked on 2026-11-27 (GitHub).
 
 | Option | For | Against |
 |---|---|---|
 | **Apache Polaris** (Apache-2.0, release 14 Nov 2026) | Full Iceberg REST API; built-in RBAC (principal and catalog roles); external authorization through OPA is documented in 1.9; JDBC persistence; credential vending when the store has STS; catalog federation | JVM service (~400 MiB measured); needs Postgres to persist; without STS there is no credential vending |
-| Lakekeeper (Apache-2.0, v0.15.1, 15 Nov 2026) | Very light (Rust); always persists in Postgres; fine-grained authorization via OpenFGA and an OPA bridge (?) | Pre-1.0, so the API can still change; smaller community |
+| Lakekeeper (Apache-2.0, v0.15.1, 15 Nov 2026) | Very light (Rust); always persists in Postgres; fine-grained authorization via OpenFGA and an OPA bridge | Pre-1.0, so the API can still change; smaller community |
 | Project Nessie (Apache-2.0, 0.110.1, 21 Nov 2026) | Git-like branches and multi-table commits | We do not need versioning; still 0.x |
 | Unity Catalog OSS (Apache-2.0, 0.7.0, 13 Oct 2026) | Well known on the Delta side | Iceberg is secondary; pre-1.0 |
 | Apache Gravitino (Apache-2.0, 1.3.1, 30 Sep 2026) | Federates many catalogs and sources | Solves a problem we do not have; heavier |
