@@ -49,9 +49,9 @@ Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how
 |---|---|---|
 | FR-Q1 | MUST | A **raw** layer stores every event exactly as received, unmodified: out-of-range values, duplicates and late arrivals included. One table per metric. |
 | FR-Q2 | SHOULD | Data-quality rules live in the data contract (ODCS `quality`), in machine-readable form: a flag name, a clean action (`set_null`, `drop_later_copies`, `flag_only`) and a predicate or parameters. Initial rules: out-of-range heart rate, heart-rate spike, duplicate `event_id`, late arrival. |
-| FR-Q3 | SHOULD | A **validated** layer applies those rules: keeps the original value and a corrected value in separate columns, plus the list of flags that fired. Duplicates are dropped (first copy kept); late arrivals are flagged, never changed. |
+| FR-Q3 | SHOULD | A **curated** layer applies those rules: keeps the original value and a corrected value in separate columns, plus the list of flags that fired. Duplicates are dropped (first copy kept); late arrivals are flagged, never changed. |
 | FR-Q4 | SHOULD | The rules are applied by one implementation per layer, not copied by hand; the contract is the single source of truth. |
-| FR-Q5 | COULD | The validated layer runs as a stream processor (Kafka Streams or Flink) so cleaned data is also available as a topic. |
+| FR-Q5 | COULD | The curated layer runs as a stream processor (Kafka Streams or Flink) so cleaned data is also available as a topic. |
 | FR-Q6 | COULD | A script generates the processor's configuration from the contract's quality rules. |
 
 ## 4. Storage and query (FR-S)

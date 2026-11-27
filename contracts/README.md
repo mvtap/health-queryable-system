@@ -45,7 +45,7 @@ Questions you will be able to ask, for example: *What was my average resting hea
 | Fundamentals (id, version, status, domain, description) | top of the YAML | identity, lifecycle, purpose and limits |
 | `schema` with typed properties, enums, `logicalTypeOptions` | one object per metric | types, allowed values, ranges, patterns |
 | `classification`, `criticalDataElement`, `primaryKey` | properties | governance: what is sensitive, what is the dedup key |
-| `quality` (SQL and `text` rules) with `customProperties` | all objects | monitoring on the raw layer and cleaning rules for the validated layer (see below) |
+| `quality` (SQL and `text` rules) with `customProperties` | all objects | monitoring on the raw layer and cleaning rules for the curated layer (see below) |
 | `slaProperties` (latency, minutes) | top | the 5-minute micro-batch commitment of storage |
 | `customProperties` | `owner`, `minCohortSize`, `ownerKey` on `user_id` | governance hooks for own-data scoping and small cohorts (FR-E7) |
 
@@ -62,7 +62,7 @@ Rules are written once, in the contract. Each cleaning rule carries machine-read
 | `predicate` | SQL condition for stateless rules (the rule's `query` must contain it; the test checks). |
 | `needsState`, `window`, `maxDeviationBpm`, `lateAfterSeconds` | Parameters for rules that need per-user history or a threshold. |
 
-The raw layer is expected to violate these rules (they alert there); the validated layer must satisfy them. The generator sends schema-valid messages only, but half of its heart-rate artefacts are not flagged `suspect` by the device, so the rules have real work to do.
+The raw layer is expected to violate these rules (they alert there); the curated layer must satisfy them. The generator sends schema-valid messages only, but half of its heart-rate artefacts are not flagged `suspect` by the device, so the rules have real work to do.
 
 ### Classification labels
 

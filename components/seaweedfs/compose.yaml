@@ -1,5 +1,5 @@
 # Object storage (S3 API) holding the Iceberg warehouse. Single node: `weed mini` runs master,
-# volume, filer and S3 together. One bucket for now; ideally one per layer (raw, validated, ...)
+# volume, filer and S3 together. One bucket for now; ideally one per layer (raw, curated, ...)
 # for blast radius and governance, see README. `-bucket` takes a comma-separated list.
 # ponytail: one node, no replication; scale out by running
 # master/volume/filer/s3 as separate services.

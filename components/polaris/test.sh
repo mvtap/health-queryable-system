@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test: boot Polaris (Postgres-backed) with its object store, then through the REST API: token,
-# catalog exists, create a namespace and a table, check the table metadata is really in S3, and that the
+# catalog and layer namespaces (raw, curated) exist, create a namespace and a table, check the table metadata is really in S3, and that the
 # catalog survives a Polaris restart and a full down/up.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -28,6 +28,11 @@ set_auth
 # 2. the catalog created by the setup exists
 curl -fsS "${auth[@]}" "$API/management/v1/catalogs" | grep -q "\"$CAT\"" || fail "catalog $CAT missing"
 
+# 2b. the layer namespaces created by the setup exist
+for NS in raw curated; do
+  [ "$(status "${auth[@]}" "$API/catalog/v1/$CAT/namespaces/$NS")" = 200 ] || fail "namespace $NS missing"
+done
+
 # 3. namespace + table; Polaris writes the table metadata to S3 with its own credentials
 curl -fsS "${auth[@]}" -H 'Content-Type: application/json' -X POST "$API/catalog/v1/$CAT/namespaces" \
   -d '{"namespace":["smoke"],"properties":{}}' >/dev/null
@@ -52,4 +57,9 @@ still_there "a polaris restart"
 "${DC[@]}" down >/dev/null 2>&1; "${DC[@]}" up -d --wait >/dev/null 2>&1
 still_there "a full down/up"
 
-echo "ok: polaris auth, catalog '$CAT', table created, metadata in S3, state survives restart and down/up ($LOC)"
+# 6. clean up what the test created (the layer namespaces stay)
+for U in smoke/tables/t smoke; do
+  [ "$(status "${auth[@]}" -X DELETE "$API/catalog/v1/$CAT/namespaces/$U")" = 204 ] || fail "could not delete $U"
+done
+
+echo "ok: polaris auth, catalog '$CAT', namespaces raw+curated, table created, metadata in S3, state survives restart and down/up ($LOC)"

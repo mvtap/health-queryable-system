@@ -1,5 +1,5 @@
 #!/bin/sh
-# Creates the Iceberg catalog on the object store and grants the root principal's catalog_admin
+# Creates the Iceberg catalog on the object store, its layer namespaces (raw, curated), and grants the root principal's catalog_admin
 # role the right to manage content. Safe to run again (an existing catalog is fine).
 set -eu
 API=http://polaris:8181/api
@@ -26,6 +26,13 @@ case "$CODE" in 201 | 409) ;; *) echo "setup: create catalog failed ($CODE)" >&2
 curl -fsS -X PUT "$API/management/v1/catalogs/$CATALOG_NAME/catalog-roles/catalog_admin/grants" \
   -H "$H1" -H "$H2" -H "$H3" -d '{"type":"catalog","privilege":"CATALOG_MANAGE_CONTENT"}'
 
-echo "setup: catalog '$CATALOG_NAME' ready on s3://$S3_BUCKET"
+# Layer namespaces: raw = as received, curated = validated + cleaned. Tables are created by their writers.
+for NS in raw curated; do
+  CODE=$(curl -s -o /tmp/out -w '%{http_code}' -X POST "$API/catalog/v1/$CATALOG_NAME/namespaces" \
+    -H "$H1" -H "$H2" -H "$H3" -d "{\"namespace\":[\"$NS\"],\"properties\":{}}")
+  case "$CODE" in 200 | 409) ;; *) echo "setup: create namespace $NS failed ($CODE)" >&2; cat /tmp/out >&2; exit 1 ;; esac
+done
+
+echo "setup: catalog '$CATALOG_NAME' ready on s3://$S3_BUCKET, namespaces raw and curated"
 touch /tmp/polaris-setup-done
 exec tail -f /dev/null

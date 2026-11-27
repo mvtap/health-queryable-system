@@ -18,7 +18,7 @@ Deadline: 2026-11-30. Requirements: [docs/requirements.md](docs/requirements.md)
 ### Want to achieve
 - Natural-language layer (Bonus 2): plain answer + SQL + rows, SELECT-only guard, graceful when the model is down.
 - Own-data scoping and small-cohort suppression.
-- **Validated** layer: the contract's data-quality rules clean the data. Raw value and corrected value sit side by side, with flags for the rules that fired. First as SQL in the query engine, then as a stream processor (Kafka Streams or Flink).
+- **Curated** layer (validated and cleaned): the contract's data-quality rules clean the data. Raw value and corrected value sit side by side, with flags for the rules that fired. First as SQL in the query engine, then as a stream processor (Kafka Streams or Flink).
 - Basic governance: access rules and an audit log of questions and SQL.
 - Data-quality counters (duplicates, late, invalid) and coverage queryable.
 - Reference questions as a tested evaluation set.
@@ -63,10 +63,10 @@ The event contract is written in the [Open Data Contract Standard](https://githu
 
 ### Storage: one bucket for now, ideally one per layer
 
-Today a single bucket (`warehouse`) holds everything. The better design is **one bucket per layer** (`raw`, `validated`, and later the curated/semantic layer), mainly for:
+Today a single bucket (`warehouse`) holds everything. The better design is **one bucket per layer** (`raw`, `curated`, and later the semantic layer), mainly for:
 
-- **Blast radius.** A bad job, a leaked credential or an accidental delete only reaches one layer. Losing or corrupting `validated` never touches `raw`, which is the source of truth the rest can be rebuilt from.
-- **Governance.** Access, retention and encryption are set per layer, not per prefix: only the ingestion sink can write `raw`; only the cleaning job can write `validated`; analysts and the NL layer read `validated` (or the semantic layer) and never `raw`. Audit logs and lifecycle rules map one-to-one to a layer.
+- **Blast radius.** A bad job, a leaked credential or an accidental delete only reaches one layer. Losing or corrupting `curated` never touches `raw`, which is the source of truth the rest can be rebuilt from.
+- **Governance.** Access, retention and encryption are set per layer, not per prefix: only the ingestion sink can write `raw`; only the cleaning job can write `curated`; analysts and the NL layer read `curated` (or the semantic layer) and never `raw`. Audit logs and lifecycle rules map one-to-one to a layer.
 
 Tradeoff: more credentials and policies to manage, and one Iceberg catalog location per layer. We kept one bucket to protect the schedule; moving to per-layer buckets is configuration (bucket list, per-role credentials, one Polaris catalog per layer), not a redesign. It is on the roadmap.
 

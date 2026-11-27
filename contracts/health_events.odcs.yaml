@@ -73,7 +73,7 @@ schema:
         dimension: uniqueness
         query: SELECT COUNT(*) FROM (SELECT event_id FROM {object} GROUP BY event_id HAVING COUNT(*) > 1)
         mustBe: 0
-        description: An event_id appears once. The raw layer is expected to violate this (re-sends); the validated layer must satisfy it.
+        description: An event_id appears once. The raw layer is expected to violate this (re-sends); the curated layer must satisfy it.
         customProperties:
           - property: dqFlag
             value: duplicate
