@@ -1,0 +1,369 @@
+# Open Data Contract Standard v3.2.0 (https://github.com/bitol-io/open-data-contract-standard)
+# One object per metric; the stream carries one envelope, `attrs` holds the metric-specific fields.
+# Shared envelope properties are defined once with YAML anchors (&p_*) and reused (*p_*).
+# Classification labels: health | pseudonymous-id | quasi-identifier | internal (see README).
+apiVersion: v3.2.0
+kind: DataContract
+id: 3f1c2d64-8a47-4d19-9c3e-6b0a5e8d2f71
+name: health_events
+version: 1.0.0
+status: active
+domain: health
+description:
+  purpose: Per-user wearable measurements (heart rate, steps, sleep stages, workouts) as a stream of events.
+  usage: Ingest and store by event time. Deduplicate on event_id (keep the first copy). A user's local day is event_ts + tz_offset_min.
+  limitations: Synthetic data only, no real people. Classification labels describe the risk class the data would have if it were real. The raw stream can contain re-sends (same event_id), so it is not unique per row. Late arrivals are normal (ingest_ts can be hours after event_ts).
+tags: [synthetic, health]
+slaProperties:
+  - property: latency
+    value: 5
+    unit: minutes
+    description: Ingestion and storage commit events within 5 minutes of receiving them (micro-batch). A commitment of the storage side, not of the generator.
+customProperties:
+  - property: owner
+    value: generator
+    description: Producer of the events, and owner of this contract.
+  - property: eventSchemaVersion
+    value: "1"
+    description: Value of the `schema_version` field in every event; equals the contract's major version.
+  - property: minCohortSize
+    value: 5
+    description: Aggregate answers over fewer users than this are suppressed (small-cohort protection, FR-E7).
+
+schema:
+  - name: heart_rate
+    logicalType: object
+    description: One heart-rate sample.
+    dataGranularityDescription: One row per sample; sampling is irregular (sparse at rest, dense in workouts).
+    quality:
+      - id: heart_rate_ok_in_range
+        type: sql
+        dimension: accuracy
+        query: SELECT COUNT(*) FROM {object} WHERE quality = 'ok' AND (value < 30 OR value > 220)
+        mustBe: 0
+        description: Readings not flagged suspect must be physiologically plausible (30-220 bpm). The 0-300 bound on `value` is only an envelope sanity limit; this rule is the plausibility check.
+    properties:
+      - &p_schema_version
+        name: schema_version
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: "1"
+        description: Major version of this contract the event was written against.
+      - &p_event_id
+        name: event_id
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        criticalDataElement: true
+        classification: internal
+        logicalTypeOptions:
+          pattern: "^[0-9a-f]{16}$"
+        description: Deterministic identity of one event (a hash of user, metric and event time, so the same event always gets the same id). It is the dedup key. A re-send has the same id and content and a later ingest_ts; keep the first copy. Unique per event, not unique in the raw stream.
+      - &p_user_id
+        name: user_id
+        logicalType: string
+        required: true
+        classification: pseudonymous-id
+        logicalTypeOptions:
+          pattern: "^u[0-9]{4}$"
+        customProperties:
+          - property: ownerKey
+            value: true
+            description: The column that scopes a query to one user's own data (FR-E7).
+        description: Pseudonymous id of the person (a code, not a name). Mapping to a real person would live outside this contract.
+      - &p_device_id
+        name: device_id
+        logicalType: string
+        required: true
+        classification: pseudonymous-id
+        logicalTypeOptions:
+          pattern: "^d[0-9]{4}$"
+        description: Pseudonymous id of the wearable that produced the event.
+      - name: metric
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: heart_rate
+        description: Kind of measurement. Always heart_rate in this object.
+      - &p_event_ts
+        name: event_ts
+        logicalType: timestamp
+        required: true
+        classification: quasi-identifier
+        logicalTypeOptions:
+          timezone: true
+          defaultTimezone: UTC
+        description: When it was measured, ISO 8601 in UTC (YYYY-MM-DDTHH:MM:SSZ). For sleep_stage and workout, the start.
+      - &p_tz_offset_min
+        name: tz_offset_min
+        logicalType: integer
+        required: true
+        classification: quasi-identifier
+        logicalTypeOptions:
+          minimum: -840
+          maximum: 840
+        description: The user's offset from UTC at event_ts, in minutes, east positive (Lisbon in summer is 60). Defines the user's local day.
+      - name: value
+        logicalType: integer
+        required: true
+        classification: health
+        logicalTypeOptions:
+          minimum: 0
+          maximum: 300
+        description: Heart rate in beats per minute.
+      - name: unit
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: bpm
+        description: Unit of `value`.
+      - &p_quality
+        name: quality
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: ok
+            description: Normal reading.
+          - value: suspect
+            description: Known-bad reading (sensor artefact). Kept and flagged, never silently dropped; answers exclude it by default.
+        description: Whether the reading is trusted.
+      - &p_ingest_ts
+        name: ingest_ts
+        logicalType: timestamp
+        required: true
+        classification: quasi-identifier
+        logicalTypeOptions:
+          timezone: true
+          defaultTimezone: UTC
+        description: When the system received the event, ISO 8601 in UTC. At or after event_ts (after end_ts for sleep and workout), sometimes by hours.
+      - name: attrs
+        logicalType: object
+        required: true
+        classification: internal
+        logicalTypeOptions:
+          maxProperties: 0
+        description: Metric-specific extra fields. None for heart_rate.
+
+  - name: steps
+    logicalType: object
+    description: Steps counted in one interval.
+    dataGranularityDescription: One row per non-empty 5-minute bucket (zero-step buckets are not emitted).
+    properties:
+      - *p_schema_version
+      - *p_event_id
+      - *p_user_id
+      - *p_device_id
+      - name: metric
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: steps
+        description: Kind of measurement. Always steps in this object.
+      - *p_event_ts
+      - *p_tz_offset_min
+      - name: value
+        logicalType: integer
+        required: true
+        classification: health
+        logicalTypeOptions:
+          minimum: 1
+          maximum: 1000
+        description: Steps counted in the interval (not a running total).
+      - name: unit
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: count
+        description: Unit of `value`.
+      - *p_quality
+      - *p_ingest_ts
+      - name: attrs
+        logicalType: object
+        required: true
+        classification: health
+        description: Metric-specific extra fields for steps.
+        properties:
+          - name: interval_s
+            logicalType: integer
+            required: true
+            classification: health
+            logicalTypeOptions:
+              minimum: 1
+            description: Length of the counting interval, in seconds.
+
+  - name: sleep_stage
+    logicalType: object
+    description: One contiguous sleep-stage segment.
+    dataGranularityDescription: One row per stage segment; a night is the set of segments sharing a session_id.
+    quality:
+      - id: sleep_value_is_duration
+        type: text
+        dimension: consistency
+        description: value equals the seconds between event_ts and attrs.end_ts, and end_ts is after event_ts.
+    properties:
+      - *p_schema_version
+      - *p_event_id
+      - *p_user_id
+      - *p_device_id
+      - name: metric
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: sleep_stage
+        description: Kind of measurement. Always sleep_stage in this object.
+      - *p_event_ts
+      - *p_tz_offset_min
+      - name: value
+        logicalType: integer
+        required: true
+        classification: health
+        logicalTypeOptions:
+          minimum: 1
+        description: Segment duration in seconds.
+      - name: unit
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: s
+        description: Unit of `value`.
+      - *p_quality
+      - *p_ingest_ts
+      - name: attrs
+        logicalType: object
+        required: true
+        classification: health
+        description: Metric-specific extra fields for sleep_stage.
+        properties:
+          - name: stage
+            logicalType: string
+            required: true
+            classification: health
+            enum:
+              - value: awake
+                description: Awake in bed (includes the time to fall asleep and night wake-ups).
+              - value: light
+              - value: deep
+              - value: rem
+            description: Sleep stage of this segment.
+          - name: end_ts
+            logicalType: timestamp
+            required: true
+            classification: quasi-identifier
+            logicalTypeOptions:
+              timezone: true
+              defaultTimezone: UTC
+            description: Segment end, ISO 8601 in UTC (event_ts is the start).
+          - name: session_id
+            logicalType: string
+            required: true
+            classification: quasi-identifier
+            description: One night of sleep, as user id plus wake-up local date, e.g. u0001-2026-10-23. All segments of a night share it, and a night belongs to the day the user wakes up.
+
+  - name: workout
+    logicalType: object
+    description: One workout session.
+    dataGranularityDescription: One row per session.
+    quality:
+      - id: workout_value_is_duration
+        type: text
+        dimension: consistency
+        description: value equals the seconds between event_ts and attrs.end_ts, and end_ts is after event_ts.
+      - id: workout_hr_order
+        type: text
+        dimension: consistency
+        description: attrs.max_hr is not lower than attrs.avg_hr.
+    properties:
+      - *p_schema_version
+      - *p_event_id
+      - *p_user_id
+      - *p_device_id
+      - name: metric
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: workout
+        description: Kind of measurement. Always workout in this object.
+      - *p_event_ts
+      - *p_tz_offset_min
+      - name: value
+        logicalType: integer
+        required: true
+        classification: health
+        logicalTypeOptions:
+          minimum: 1
+        description: Session duration in seconds.
+      - name: unit
+        logicalType: string
+        required: true
+        classification: internal
+        enum:
+          - value: s
+        description: Unit of `value`.
+      - *p_quality
+      - *p_ingest_ts
+      - name: attrs
+        logicalType: object
+        required: true
+        classification: health
+        description: Metric-specific extra fields for workout.
+        properties:
+          - name: type
+            logicalType: string
+            required: true
+            classification: health
+            enum:
+              - value: walk
+              - value: run
+              - value: cycle
+              - value: strength
+              - value: hiit
+            description: Kind of workout.
+          - name: end_ts
+            logicalType: timestamp
+            required: true
+            classification: quasi-identifier
+            logicalTypeOptions:
+              timezone: true
+              defaultTimezone: UTC
+            description: Session end, ISO 8601 in UTC (event_ts is the start).
+          - name: avg_hr
+            logicalType: integer
+            required: true
+            classification: health
+            logicalTypeOptions:
+              minimum: 30
+              maximum: 220
+            description: Average heart rate during the session, in beats per minute.
+          - name: max_hr
+            logicalType: integer
+            required: true
+            classification: health
+            logicalTypeOptions:
+              minimum: 30
+              maximum: 220
+            description: Highest heart rate during the session, in beats per minute.
+          - name: kcal
+            logicalType: integer
+            required: true
+            classification: health
+            logicalTypeOptions:
+              minimum: 0
+            description: Estimated energy burned, in kilocalories.
+          - name: distance_m
+            logicalType: integer
+            required: true
+            classification: health
+            logicalTypeOptions:
+              minimum: 0
+            description: Distance covered, in metres (0 for strength and hiit).
