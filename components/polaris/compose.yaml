@@ -1,0 +1,88 @@
+# Iceberg REST catalog (Apache Polaris) with its state in Postgres, so the catalog survives restarts.
+# Needs the object store: boot it through test.sh or the root compose.
+# ponytail: one root principal for all internal services; per-service principals with least privilege
+#   are part of the governance work.
+# STS is declared unavailable (SeaweedFS), so Polaris does not vend credentials: engines use the S3 keys directly.
+services:
+  postgres:
+    image: postgres:17-alpine
+    # Polaris relies on serializable isolation (as in its own Postgres guide).
+    command: ["postgres", "-c", "default_transaction_isolation=serializable"]
+    environment:
+      POSTGRES_DB: POLARIS
+      POSTGRES_USER: ${POSTGRES_USER:-polaris}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hqs-postgres-pass} # local-dev default, not a secret
+    volumes:
+      - polaris-db:/var/lib/postgresql/data
+      - ./init-schema.sql:/docker-entrypoint-initdb.d/init-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-polaris} -d POLARIS"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot: writes the realm and root credentials into Postgres (the tool skips a realm already done).
+  polaris-bootstrap:
+    image: apache/polaris-admin-tool:1.9.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &db
+      POLARIS_PERSISTENCE_TYPE: relational-jdbc
+      POLARIS_PERSISTENCE_RELATIONAL_JDBC_DATABASE_TYPE: postgresql
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://postgres:5432/POLARIS
+      QUARKUS_DATASOURCE_USERNAME: ${POSTGRES_USER:-polaris}
+      QUARKUS_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-hqs-postgres-pass}
+    command: ["bootstrap", "--realm=POLARIS", "--credential=POLARIS,${POLARIS_CLIENT_ID:-root},${POLARIS_CLIENT_SECRET:-hqs-polaris-secret}"]
+    restart: "no"
+
+  polaris:
+    image: apache/polaris:1.9.0
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+      polaris-bootstrap:
+        condition: service_completed_successfully
+    ports:
+      - "8181:8181" # Iceberg REST + management API
+    environment:
+      <<: *db
+      # Polaris writes table metadata to S3 with these. Local-dev defaults, not secrets (see .env.example).
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-hqs-access-key}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-hqs-secret-key}
+      polaris.realm-context.realms: POLARIS
+      quarkus.otel.sdk.disabled: "true"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8182/q/health"]
+      interval: 2s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  # One-shot setup (kept alive so `up --wait` can see it healthy): creates the catalog and grants.
+  polaris-setup:
+    image: alpine/curl:8.23.0
+    depends_on:
+      polaris:
+        condition: service_healthy
+    environment:
+      CLIENT_ID: ${POLARIS_CLIENT_ID:-root}
+      CLIENT_SECRET: ${POLARIS_CLIENT_SECRET:-hqs-polaris-secret}
+      CATALOG_NAME: ${POLARIS_CATALOG:-lakehouse}
+      S3_BUCKET: ${S3_BUCKET:-warehouse}
+      S3_ENDPOINT: ${S3_ENDPOINT_EXTERNAL:-http://localhost:8333}
+      S3_ENDPOINT_INTERNAL: http://seaweedfs:8333
+    volumes:
+      - ./setup.sh:/setup.sh:ro
+    entrypoint: ["/bin/sh", "/setup.sh"]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/polaris-setup-done"]
+      interval: 1s
+      timeout: 5s
+      retries: 120
+
+volumes:
+  polaris-db:
