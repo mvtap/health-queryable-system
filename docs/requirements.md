@@ -39,7 +39,7 @@ Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how
 
 | ID | Pri | Requirement |
 |---|---|---|
-| FR-C1 | MUST | A written, versioned data contract exists for every event type: fields, types, units, allowed ranges, required/optional, semantics (e.g. event time vs ingest time), and the owner. The generator produces to it; ingestion and storage consume it. |
+| FR-C1 | MUST | A written, versioned data contract in the Open Data Contract Standard (ODCS v3.2.0) exists for every event type: fields, types, units, allowed ranges, required/optional, semantics (e.g. event time vs ingest time), and the owner. The generator produces to it; ingestion and storage consume it. |
 | FR-C2 | MUST | The contract states its evolution rules (what is a compatible change, how versions are bumped). |
 | FR-C3 | SHOULD | Messages are validated against the contract, with rejected messages routed to a dead-letter queue (DLQ) with the reason. Mechanism decided later in an ADR; the contract itself is not optional. |
 
@@ -51,6 +51,7 @@ Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how
 | FR-S2 | MUST | Support the reference questions (section 9) over any user, set of users, or whole population, and any time range. `[BA][DA]` |
 | FR-S3 | MUST | Data coverage (share of hours with HR data per user per day) is queryable, to qualify other answers. `[DA][BA]` |
 | FR-S4 | MUST | "Day", "night", "week", "month" resolve in the user's local timezone. `[DA]` |
+| FR-S7 | SHOULD | Answers and metrics exclude `suspect` readings and count duplicate events once, unless the caller asks otherwise. Defined once in the semantic layer. `[DA][NU]` |
 | FR-S6 | SHOULD | A semantic layer defines the entities (user, device, sleep session, workout, measurement), how they relate, and the governed metrics. Endpoint and NL layer query through it, not raw tables. *Going-deeper area.* |
 | FR-S5 | SHOULD | Metric definitions (section 8) are implemented once and reused by both the endpoint and the NL layer. `[DA]` |
 

@@ -12,4 +12,4 @@ Quality bar for this project. Do not weaken without an explicit decision (record
 | Community | Each chosen tool must be actively maintained: release in the last 12 months, recent commits, more than one maintainer or a foundation behind it. Checked per tool in its ADR. |
 | Ingestion | Streaming transport (events through a log) with micro-batch commits to storage, at most 5 min apart (near real-time). To allow several independent consumers (e.g. future ML use cases) and replay. Justified in an ADR, including the tradeoff against batch. |
 | Storage | Apache Iceberg as the table format, aiming at a lakehouse (open table format on object storage, readable by more than one engine). Preferred: Trino as query engine, Apache Polaris as Iceberg catalog; writer open. All to be confirmed in ADRs. Must justify the extra moving parts at this data size. |
-| Data contract | A versioned contract exists for every event type (see FR-C1). |
+| Data contract | Follows the Open Data Contract Standard (ODCS v3.2.0): `contracts/health_events.odcs.yaml`, versioned, with every event type described (see FR-C1). |

@@ -2,15 +2,13 @@
 
 Synthetic health metrics → ingest → queryable storage → (optional) HTTP query endpoint + natural-language layer.
 
-Challenge spec: [../CONTEXT.md](../CONTEXT.md).
-
 ## Roadmap
 
 Deadline: 2026-11-30. Requirements: [docs/requirements.md](docs/requirements.md). Quality bar: [CONSTRAINTS.md](CONSTRAINTS.md). If time runs short, cut from the bottom of each list upward, never the quality bar.
 
 ### Must achieve
 - Seeded synthetic generator: 4 metrics (heart rate, steps, sleep, workouts), personas, realistic imperfections.
-- Versioned data contract for every event type.
+- Data contract in the open standard ODCS v3.2.0, versioned, covering every event type ([contracts/](contracts/README.md)).
 - Streaming ingestion, idempotent, tolerant of late and duplicate events.
 - Apache Iceberg tables as the storage base (lakehouse). Preferred engine Trino and catalog Apache Polaris; confirmed in ADRs. Micro-batch commits at most 5 min apart.
 - Query endpoint (Bonus 1): read-only, time and row limits, clear errors.
@@ -26,7 +24,7 @@ Deadline: 2026-11-30. Requirements: [docs/requirements.md](docs/requirements.md)
 - "Going deeper" (open to change): semantic layer (entities, relationships, governed metrics); governance and NL guardrails. Clearly pointed to from this README.
 
 ### With more time (two more weeks)
-- Contract validation per message with a dead-letter queue.
+- Contract validation per message with a dead-letter queue (FR-C3).
 - Policy-as-code with OPA for access decisions (if not already justified earlier).
 - Lineage and a data catalog.
 - ML consumers on the stream (e.g. a feature pipeline, anomaly detection).
@@ -51,7 +49,16 @@ TBD (diagram).
 
 ## Key decisions and tradeoffs
 
-TBD.
+### Standards over home-grown: the data contract follows ODCS
+
+The event contract is written in the [Open Data Contract Standard](https://github.com/bitol-io/open-data-contract-standard) v3.2.0 ([`contracts/health_events.odcs.yaml`](contracts/health_events.odcs.yaml)), not an ad-hoc schema. Why: a standard is already understood by tooling and people, and the contract carries more than types, so it is useful beyond validation.
+
+- **Used:** typed schema per metric, enums and ranges, data classification on every property (`health`, `pseudonymous-id`, `quasi-identifier`, `internal`), quality rules, a latency SLA, governance hooks (`ownerKey`, `minCohortSize`), versioning with explicit evolution rules.
+- **Verified:** the contract is checked against the official ODCS JSON Schema, and every generated event is checked against the contract, in the test suite.
+- **Tradeoff:** ODCS describes datasets, not message validation, so "no unknown fields" is enforced by our own test. Per-message validation with a dead-letter queue is on the roadmap.
+- **Skipped for now:** servers, team, roles, support, pricing. Roles arrive with governance.
+
+TBD: remaining decisions (streaming, Iceberg, engine, catalog, NL layer).
 
 ## AI usage
 
