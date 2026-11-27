@@ -31,6 +31,7 @@ Deadline: 2026-11-30. Requirements: [docs/requirements.md](docs/requirements.md)
 - Lineage and a data catalog.
 - ML consumers on the stream (e.g. a feature pipeline, anomaly detection).
 - Real authentication and multi-tenant isolation.
+- One bucket per layer with per-role credentials and policies (blast radius, governance).
 - Scheduled (cron) compaction and snapshot-expiry jobs for the Iceberg tables.
 - Larger-scale run and load tests; dashboards and alerting.
 - Schema registry and automated contract compatibility checks.
@@ -59,6 +60,15 @@ The event contract is written in the [Open Data Contract Standard](https://githu
 - **Verified:** the contract is checked against the official ODCS JSON Schema, and every generated event is checked against the contract, in the test suite.
 - **Tradeoff:** ODCS describes datasets, not message validation, so "no unknown fields" is enforced by our own test. Per-message validation with a dead-letter queue is on the roadmap.
 - **Skipped for now:** servers, team, roles, support, pricing. Roles arrive with governance.
+
+### Storage: one bucket for now, ideally one per layer
+
+Today a single bucket (`warehouse`) holds everything. The better design is **one bucket per layer** (`raw`, `validated`, and later the curated/semantic layer), mainly for:
+
+- **Blast radius.** A bad job, a leaked credential or an accidental delete only reaches one layer. Losing or corrupting `validated` never touches `raw`, which is the source of truth the rest can be rebuilt from.
+- **Governance.** Access, retention and encryption are set per layer, not per prefix: only the ingestion sink can write `raw`; only the cleaning job can write `validated`; analysts and the NL layer read `validated` (or the semantic layer) and never `raw`. Audit logs and lifecycle rules map one-to-one to a layer.
+
+Tradeoff: more credentials and policies to manage, and one Iceberg catalog location per layer. We kept one bucket to protect the schedule; moving to per-layer buckets is configuration (bucket list, per-role credentials, one Polaris catalog per layer), not a redesign. It is on the roadmap.
 
 TBD: remaining decisions (streaming, Iceberg, engine, catalog, NL layer).
 
