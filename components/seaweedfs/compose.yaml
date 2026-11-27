@@ -1,0 +1,26 @@
+# Object storage (S3 API) holding the Iceberg warehouse. Single node: `weed mini` runs master,
+# volume, filer and S3 together. One bucket for now; ideally one per layer (raw, validated, ...)
+# for blast radius and governance, see README. `-bucket` takes a comma-separated list.
+# ponytail: one node, no replication; scale out by running
+# master/volume/filer/s3 as separate services.
+services:
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.55
+    command: ["mini", "-dir=/data", "-ip=seaweedfs", "-bucket=${S3_BUCKET:-warehouse}"]
+    environment:
+      # Local-dev defaults, not secrets. Override in .env (see .env.example).
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-hqs-access-key}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-hqs-secret-key}
+    ports:
+      - "8333:8333" # S3 API
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9333/cluster/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  seaweedfs-data:
