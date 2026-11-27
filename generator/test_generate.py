@@ -87,7 +87,16 @@ def check():
     for e in events:
         errs = check_event(e)
         assert not errs, f"contract violation {errs[0]}: {e}"
-    assert all(30 <= e["value"] <= 220 for e in events if e["metric"] == "heart_rate" and e["quality"] == "ok")
+    hr = [e for e in events if e["metric"] == "heart_rate"]
+    assert any(e["quality"] == "ok" and not 30 <= e["value"] <= 220 for e in hr), "expected unflagged artefacts"
+    assert any(e["quality"] == "suspect" for e in hr), "expected device-flagged artefacts"
+    for o in OBJECTS.values():  # rules the processor will read: flag + action, SQL rules carry their predicate
+        for q in o.get("quality", []):
+            cp = {c["property"]: c["value"] for c in q.get("customProperties", [])}
+            if "cleanAction" in cp:
+                assert "dqFlag" in cp and cp["cleanAction"] in {"set_null", "drop_later_copies", "flag_only"}, q["id"]
+            if "predicate" in cp:
+                assert cp["predicate"] in q["query"], q["id"]
     assert [e["ingest_ts"] for e in events] == sorted(e["ingest_ts"] for e in events), "must be ordered by ingest_ts"
     assert all(e["ingest_ts"] > e["event_ts"] for e in events)
 
@@ -97,7 +106,6 @@ def check():
         seen.add(e["event_id"])
     assert dups > 0, "expected injected duplicates"
     assert any(e["ingest_ts"][:13] > e["event_ts"][:13] for e in events), "expected late arrivals"
-    assert any(e["quality"] == "suspect" for e in events), "expected flagged artefacts"
     assert {e["tz_offset_min"] for e in events} >= {60, 120}, "expected a DST offset change"
 
     uniq = {e["event_id"]: e for e in events}.values()

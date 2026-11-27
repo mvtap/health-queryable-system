@@ -221,8 +221,8 @@ def gen_user(uid, a, out):
             r = rng.random()
             if r >= 0.01:  # 1% dropout
                 q = "ok"
-                if r < 0.013:  # 0.3% artefact
-                    v, q = rng.choice([0, 255, v + 60]), "suspect"
+                if r < 0.013:  # 0.3% artefact; the device flags only half (the rest must be caught by data-quality rules)
+                    v, q = rng.choice([0, 255, v + 60]), rng.choice(["suspect", "ok"])
                 emit("heart_rate", t, v, "bpm", {}, q)
         t += timedelta(seconds=step)
 
