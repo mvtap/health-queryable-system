@@ -45,11 +45,24 @@ Questions you will be able to ask, for example: *What was my average resting hea
 | Fundamentals (id, version, status, domain, description) | top of the YAML | identity, lifecycle, purpose and limits |
 | `schema` with typed properties, enums, `logicalTypeOptions` | one object per metric | types, allowed values, ranges, patterns |
 | `classification`, `criticalDataElement`, `primaryKey` | properties | governance: what is sensitive, what is the dedup key |
-| `quality` (one SQL rule, three `text` rules) | `heart_rate`, `sleep_stage`, `workout` | plausibility and consistency; the test enforces all of them |
+| `quality` (SQL and `text` rules) with `customProperties` | all objects | monitoring on the raw layer and cleaning rules for the validated layer (see below) |
 | `slaProperties` (latency, minutes) | top | the 5-minute micro-batch commitment of storage |
 | `customProperties` | `owner`, `minCohortSize`, `ownerKey` on `user_id` | governance hooks for own-data scoping and small cohorts (FR-E7) |
 
 Skipped for now: `servers` (infra not decided), `roles`, `team`, `support`, `pricing`. ODCS describes datasets, not message validation, so most "no unknown fields" checks live in the test.
+
+### Quality rules drive cleaning
+
+Rules are written once, in the contract. Each cleaning rule carries machine-readable metadata in `customProperties`, so a script can turn them into processor configuration later (not built yet):
+
+| Property | Meaning |
+|---|---|
+| `dqFlag` | Name added to the row's flags when the rule fires (`out_of_range`, `spike`, `duplicate`, `late`). |
+| `cleanAction` | `set_null` (corrected value becomes null), `drop_later_copies` (keep the first), `flag_only` (never change). |
+| `predicate` | SQL condition for stateless rules (the rule's `query` must contain it; the test checks). |
+| `needsState`, `window`, `maxDeviationBpm`, `lateAfterSeconds` | Parameters for rules that need per-user history or a threshold. |
+
+The raw layer is expected to violate these rules (they alert there); the validated layer must satisfy them. The generator sends schema-valid messages only, but half of its heart-rate artefacts are not flagged `suspect` by the device, so the rules have real work to do.
 
 ### Classification labels
 
@@ -84,4 +97,5 @@ It checks that the contract is valid ODCS v3.2.0 (against the vendored schema), 
 
 ## Changelog
 
+- 1.1.0 (2026-11-27): quality rules for cleaning (`hr_out_of_range`, `hr_spike`, `duplicate_event_id`, `late_arrival`) with machine-readable metadata. Replaces `heart_rate_ok_in_range`.
 - 1.0.0 (2026-11-27): initial. Classification on every property, descriptions, quality rules, `minCohortSize` and `ownerKey`.

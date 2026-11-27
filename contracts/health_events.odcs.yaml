@@ -2,11 +2,13 @@
 # One object per metric; the stream carries one envelope, `attrs` holds the metric-specific fields.
 # Shared envelope properties are defined once with YAML anchors (&p_*) and reused (*p_*).
 # Classification labels: health | pseudonymous-id | quasi-identifier | internal (see README).
+# Quality rules carry machine-readable cleaning metadata in customProperties (dqFlag, cleanAction,
+# predicate or parameters), so a script can turn them into processor config later.
 apiVersion: v3.2.0
 kind: DataContract
 id: 3f1c2d64-8a47-4d19-9c3e-6b0a5e8d2f71
 name: health_events
-version: 1.0.0
+version: 1.1.0
 status: active
 domain: health
 description:
@@ -36,12 +38,61 @@ schema:
     description: One heart-rate sample.
     dataGranularityDescription: One row per sample; sampling is irregular (sparse at rest, dense in workouts).
     quality:
-      - id: heart_rate_ok_in_range
+      - id: hr_out_of_range
         type: sql
         dimension: accuracy
-        query: SELECT COUNT(*) FROM {object} WHERE quality = 'ok' AND (value < 30 OR value > 220)
+        query: SELECT COUNT(*) FROM {object} WHERE value < 30 OR value > 220
         mustBe: 0
-        description: Readings not flagged suspect must be physiologically plausible (30-220 bpm). The 0-300 bound on `value` is only an envelope sanity limit; this rule is the plausibility check.
+        description: Heart rate must be physiologically plausible (30-220 bpm), whether or not the device flagged it. The 0-300 bound on `value` is only an envelope sanity limit; this rule is the plausibility check.
+        customProperties:
+          - property: dqFlag
+            value: out_of_range
+          - property: cleanAction
+            value: set_null
+          - property: predicate
+            value: value < 30 OR value > 220
+      - id: hr_spike
+        type: text
+        dimension: accuracy
+        description: A reading that differs from the median of the same user's previous readings by more than the allowed deviation is a spike. Initial values, to be tuned against the generator's known artefacts (workout starts must not trigger it).
+        customProperties:
+          - property: dqFlag
+            value: spike
+          - property: cleanAction
+            value: set_null
+          - property: needsState
+            value: true
+          - property: window
+            value: 5
+            description: Number of previous readings in the median.
+          - property: maxDeviationBpm
+            value: 40
+      - &q_duplicate
+        id: duplicate_event_id
+        type: sql
+        dimension: uniqueness
+        query: SELECT COUNT(*) FROM (SELECT event_id FROM {object} GROUP BY event_id HAVING COUNT(*) > 1)
+        mustBe: 0
+        description: An event_id appears once. The raw layer is expected to violate this (re-sends); the validated layer must satisfy it.
+        customProperties:
+          - property: dqFlag
+            value: duplicate
+          - property: cleanAction
+            value: drop_later_copies
+          - property: needsState
+            value: true
+      - &q_late
+        id: late_arrival
+        type: text
+        dimension: timeliness
+        description: An event received more than 1 hour after it was measured is a late arrival. Kept and flagged, never changed.
+        customProperties:
+          - property: dqFlag
+            value: late
+          - property: cleanAction
+            value: flag_only
+          - property: lateAfterSeconds
+            value: 3600
     properties:
       - &p_schema_version
         name: schema_version
@@ -154,6 +205,9 @@ schema:
     logicalType: object
     description: Steps counted in one interval.
     dataGranularityDescription: One row per non-empty 5-minute bucket (zero-step buckets are not emitted).
+    quality:
+      - *q_duplicate
+      - *q_late
     properties:
       - *p_schema_version
       - *p_event_id
@@ -204,6 +258,8 @@ schema:
     description: One contiguous sleep-stage segment.
     dataGranularityDescription: One row per stage segment; a night is the set of segments sharing a session_id.
     quality:
+      - *q_duplicate
+      - *q_late
       - id: sleep_value_is_duration
         type: text
         dimension: consistency
@@ -274,6 +330,8 @@ schema:
     description: One workout session.
     dataGranularityDescription: One row per session.
     quality:
+      - *q_duplicate
+      - *q_late
       - id: workout_value_is_duration
         type: text
         dimension: consistency
