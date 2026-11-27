@@ -1,3 +1,4 @@
 # Each component lives in components/<name>/compose.yaml and can boot alone; this file joins them.
 include:
   - components/seaweedfs/compose.yaml
+  - components/polaris/compose.yaml
