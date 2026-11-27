@@ -1,0 +1,27 @@
+# Query engine (Trino) reading and writing the Iceberg tables of the Polaris catalog.
+# Needs the object store and Polaris: boot it through test.sh or the root compose.
+# ponytail: single node (coordinator = worker). Plenty for the data volume; add workers if it ever matters.
+# ponytail: no Trino authentication or access control yet; the endpoint and governance work put it in front.
+services:
+  trino:
+    image: trinodb/trino:484
+    depends_on:
+      polaris-setup:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      POLARIS_CATALOG: ${POLARIS_CATALOG:-lakehouse}
+      POLARIS_CLIENT_ID: ${POLARIS_CLIENT_ID:-root}
+      POLARIS_CLIENT_SECRET: ${POLARIS_CLIENT_SECRET:-hqs-polaris-secret}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-hqs-access-key}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-hqs-secret-key}
+    volumes:
+      - ./lakehouse.properties:/etc/trino/catalog/lakehouse.properties:ro
+    healthcheck:
+      test: ["CMD", "/usr/lib/trino/bin/health-check"] # shipped in the image (it has no grep)
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+    restart: unless-stopped

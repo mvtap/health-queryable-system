@@ -1,0 +1,6 @@
+# Used by test.sh only: Trino plus what it needs. `include` resolves each file's relative paths from its own
+# folder (several -f files would resolve them all from the first one's).
+include:
+  - ../seaweedfs/compose.yaml
+  - ../polaris/compose.yaml
+  - compose.yaml
