@@ -21,7 +21,7 @@ Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how
 | FR-G5 | MUST | Day/night pattern (HR lowest ~03:00-05:00, steps ~0 at night) and weekday/weekend effect (fewer steps, longer and later sleep). `[HE][DA]` |
 | FR-G6 | MUST | Sleep: one main session per night crossing midnight; contiguous, non-overlapping stage segments (awake/light/deep/REM); ~7 h mean; stage shares plausible; ~10-15% of nights disrupted, some users chronically (20-40%). `[HE][DA]` |
 | FR-G7 | MUST | Workouts: 2-5/week by persona; types walk/run/cycle/strength/HIIT; HR ramp, plateau, recovery shape; steps consistent with type and duration. `[HE]` |
-| FR-G8 | MUST | Inject seeded imperfections, with documented rates: device-off gaps (kept as gaps, never zero-filled), sensor dropouts, outliers (flagged), duplicates (~0.5-1%), late/out-of-order events (~2-5%), small share of users changing timezone, DST day in window. `[HE][DA]` |
+| FR-G8 | MUST | Inject seeded imperfections, with documented rates: device-off gaps (kept as gaps, never zero-filled), sensor dropouts, outliers (flagged), duplicates (~0.5-1%), late/out-of-order events (~2-5%), small share of users changing timezone, DST day in window. Messages always conform to the contract schema; only values can be abnormal. Half of the HR artefacts are flagged `suspect` by the device, half are not (they must be caught by the quality rules). `[HE][DA]` |
 | FR-G9 | MUST | Hard plausibility rules never violated (outside flagged artefacts): HR 30-220 and ≤ max HR; no steps while asleep or device-off; no overlapping sleep or workouts per user; no sleep during workouts; workout end > start. Enforced by a test. `[HE]` |
 | FR-G10 | SHOULD | Injected anomalies are documented so results can be verified against ground truth. `[DA]` |
 
@@ -42,6 +42,17 @@ Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how
 | FR-C1 | MUST | A written, versioned data contract in the Open Data Contract Standard (ODCS v3.2.0) exists for every event type: fields, types, units, allowed ranges, required/optional, semantics (e.g. event time vs ingest time), and the owner. The generator produces to it; ingestion and storage consume it. |
 | FR-C2 | MUST | The contract states its evolution rules (what is a compatible change, how versions are bumped). |
 | FR-C3 | SHOULD | Messages are validated against the contract, with rejected messages routed to a dead-letter queue (DLQ) with the reason. Mechanism decided later in an ADR; the contract itself is not optional. |
+
+## 3b. Layers and data quality (FR-Q)
+
+| ID | Pri | Requirement |
+|---|---|---|
+| FR-Q1 | MUST | A **raw** layer stores every event exactly as received, unmodified: out-of-range values, duplicates and late arrivals included. One table per metric. |
+| FR-Q2 | SHOULD | Data-quality rules live in the data contract (ODCS `quality`), in machine-readable form: a flag name, a clean action (`set_null`, `drop_later_copies`, `flag_only`) and a predicate or parameters. Initial rules: out-of-range heart rate, heart-rate spike, duplicate `event_id`, late arrival. |
+| FR-Q3 | SHOULD | A **validated** layer applies those rules: keeps the original value and a corrected value in separate columns, plus the list of flags that fired. Duplicates are dropped (first copy kept); late arrivals are flagged, never changed. |
+| FR-Q4 | SHOULD | The rules are applied by one implementation per layer, not copied by hand; the contract is the single source of truth. |
+| FR-Q5 | COULD | The validated layer runs as a stream processor (Kafka Streams or Flink) so cleaned data is also available as a topic. |
+| FR-Q6 | COULD | A script generates the processor's configuration from the contract's quality rules. |
 
 ## 4. Storage and query (FR-S)
 

@@ -9,7 +9,7 @@ Deadline: 2026-11-30. Requirements: [docs/requirements.md](docs/requirements.md)
 ### Must achieve
 - Seeded synthetic generator: 4 metrics (heart rate, steps, sleep, workouts), personas, realistic imperfections.
 - Data contract in the open standard ODCS v3.2.0, versioned, covering every event type ([contracts/](contracts/README.md)).
-- Streaming ingestion, idempotent, tolerant of late and duplicate events.
+- Streaming ingestion into a **raw** layer: everything is stored exactly as received (Iceberg sink from the Kafka topic), including out-of-range values, duplicates and late events.
 - Apache Iceberg tables as the storage base (lakehouse). Preferred engine Trino and catalog Apache Polaris; confirmed in ADRs. Micro-batch commits at most 5 min apart.
 - Query endpoint (Bonus 1): read-only, time and row limits, clear errors.
 - `docker compose up` boots everything on a clean machine.
@@ -18,13 +18,15 @@ Deadline: 2026-11-30. Requirements: [docs/requirements.md](docs/requirements.md)
 ### Want to achieve
 - Natural-language layer (Bonus 2): plain answer + SQL + rows, SELECT-only guard, graceful when the model is down.
 - Own-data scoping and small-cohort suppression.
+- **Validated** layer: the contract's data-quality rules clean the data. Raw value and corrected value sit side by side, with flags for the rules that fired. First as SQL in the query engine, then as a stream processor (Kafka Streams or Flink).
 - Basic governance: access rules and an audit log of questions and SQL.
 - Data-quality counters (duplicates, late, invalid) and coverage queryable.
 - Reference questions as a tested evaluation set.
 - "Going deeper" (open to change): semantic layer (entities, relationships, governed metrics); governance and NL guardrails. Clearly pointed to from this README.
 
 ### With more time (two more weeks)
-- Contract validation per message with a dead-letter queue (FR-C3).
+- Contract validation per message with a dead-letter queue (FR-C3). The generator always sends schema-valid messages, so this is out for now.
+- A script that turns the contract's quality rules into the stream processor's config.
 - Policy-as-code with OPA for access decisions (if not already justified earlier).
 - Lineage and a data catalog.
 - ML consumers on the stream (e.g. a feature pipeline, anomaly detection).
