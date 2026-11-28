@@ -1,0 +1,503 @@
+{
+  "components": {
+    "schemas": {
+      "Column": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unit of the value column (`bpm`, `count`, `s`); null for grouping columns.",
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name",
+          "unit"
+        ],
+        "title": "Column",
+        "type": "object"
+      },
+      "Definition": {
+        "properties": {
+          "aggregation": {
+            "title": "Aggregation",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "rules": {
+            "description": "The quality rules applied to this answer.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "metric",
+          "aggregation",
+          "rules"
+        ],
+        "title": "Definition",
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "error": {
+            "description": "Short code: `timeout`, `no_data_store`, `query_failed`, `unavailable`, `internal`.",
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "Error",
+        "type": "object"
+      },
+      "Query": {
+        "properties": {
+          "agg": {
+            "default": "avg",
+            "description": "How to combine the readings. `p50` and `p95` are (approximate) percentiles.",
+            "enum": [
+              "avg",
+              "min",
+              "max",
+              "sum",
+              "count",
+              "p50",
+              "p95"
+            ],
+            "title": "Agg",
+            "type": "string"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First local day, inclusive. Omit for no lower bound.",
+            "examples": [
+              "2026-10-01"
+            ],
+            "title": "From"
+          },
+          "group_by": {
+            "description": "Up to two of `user`, `day`, `week`, `month`. Empty gives one row for everything selected.",
+            "items": {
+              "enum": [
+                "user",
+                "day",
+                "week",
+                "month"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Group By",
+            "type": "array"
+          },
+          "include_suspect": {
+            "default": false,
+            "description": "Also use readings flagged `suspect` and impossible heart rates. Off by default.",
+            "title": "Include Suspect",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 100,
+            "description": "Most rows to return (1 to 1000).",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "metric": {
+            "description": "What to measure. `heart_rate` is in bpm, `steps` counts steps per 5-minute chunk, `sleep_stage` and `workout` are durations in seconds.",
+            "enum": [
+              "heart_rate",
+              "steps",
+              "sleep_stage",
+              "workout"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "order": {
+            "default": "asc",
+            "description": "Sort direction.",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Order",
+            "type": "string"
+          },
+          "order_by": {
+            "default": "group",
+            "description": "Sort by the grouping columns, or by the computed value (for top-N).",
+            "enum": [
+              "group",
+              "value"
+            ],
+            "title": "Order By",
+            "type": "string"
+          },
+          "sleep_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "awake",
+                  "light",
+                  "deep",
+                  "rem"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only this sleep stage. Only for metric `sleep_stage`.",
+            "title": "Sleep Stage"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last local day, inclusive. Omit for no upper bound.",
+            "examples": [
+              "2026-10-31"
+            ],
+            "title": "To"
+          },
+          "users": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only these users (pseudonymous ids like `u0042`). Omit for all users.",
+            "examples": [
+              [
+                "u0001",
+                "u0002"
+              ]
+            ],
+            "title": "Users"
+          },
+          "workout_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "walk",
+                  "run",
+                  "cycle",
+                  "strength",
+                  "hiit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only this kind of workout. Only for metric `workout`.",
+            "title": "Workout Type"
+          }
+        },
+        "required": [
+          "metric"
+        ],
+        "title": "Query",
+        "type": "object"
+      },
+      "QueryResponse": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/Column"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/Definition"
+          },
+          "readings_used": {
+            "description": "How many readings (after de-duplication and exclusions) are behind the answer.",
+            "title": "Readings Used",
+            "type": "integer"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "description": "One object per group; the computed number is under `value`.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sql": {
+            "description": "The SQL that ran, with `?` for bound values.",
+            "title": "Sql",
+            "type": "string"
+          },
+          "status": {
+            "description": "`no_data_in_range` means no readings matched the filters, which is different from a result of zero.",
+            "enum": [
+              "ok",
+              "no_data_in_range"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "time_range": {
+            "$ref": "#/components/schemas/TimeRange"
+          },
+          "truncated": {
+            "description": "True when more rows existed than `limit`.",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "columns",
+          "rows",
+          "row_count",
+          "truncated",
+          "readings_used",
+          "time_range",
+          "definition",
+          "sql"
+        ],
+        "title": "QueryResponse",
+        "type": "object"
+      },
+      "TimeRange": {
+        "properties": {
+          "basis": {
+            "description": "Always `user local time`.",
+            "title": "Basis",
+            "type": "string"
+          },
+          "first_reading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Local time of the earliest reading used; null when none.",
+            "title": "First Reading"
+          },
+          "last_reading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Local time of the latest reading used; null when none.",
+            "title": "Last Reading"
+          }
+        },
+        "required": [
+          "basis",
+          "first_reading",
+          "last_reading"
+        ],
+        "title": "TimeRange",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "\nQuery synthetic wearable health data (heart rate, steps, sleep stages, workouts) with structured filters.\n\n**Rules applied for you** (one place, same for every caller):\n- A re-sent event counts **once** (the first copy is kept).\n- Readings flagged `suspect`, and impossible heart rates (outside 30-220 bpm), are **left out**, unless `include_suspect` is true.\n- Days, weeks and months are the user's **local** ones: event time plus the offset the device reported. `from` and `to` are local days, both inclusive.\n- A week starts on Monday.\n\nThe response always says what was used: the unit, how many readings, the first and last reading, the rules applied and the SQL that ran.\nThe endpoint is read-only, answers within a time limit and returns at most `limit` rows (`truncated` tells you when more existed).\nThe data is synthetic: no real people.\n",
+    "title": "Health data query endpoint",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Is the service up",
+        "tags": [
+          "service"
+        ]
+      }
+    },
+    "/query": {
+      "post": {
+        "operationId": "query_query_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "examples": {
+                "average per day": {
+                  "summary": "Average heart rate per local day, all users",
+                  "value": {
+                    "agg": "avg",
+                    "from": "2026-10-01",
+                    "group_by": [
+                      "day"
+                    ],
+                    "metric": "heart_rate",
+                    "to": "2026-10-07"
+                  }
+                },
+                "deep sleep": {
+                  "summary": "One user's deep sleep (seconds) per week",
+                  "value": {
+                    "agg": "sum",
+                    "group_by": [
+                      "week"
+                    ],
+                    "metric": "sleep_stage",
+                    "sleep_stage": "deep",
+                    "users": [
+                      "u0001"
+                    ]
+                  }
+                },
+                "top steps": {
+                  "summary": "Five users with the most steps",
+                  "value": {
+                    "agg": "sum",
+                    "group_by": [
+                      "user"
+                    ],
+                    "limit": 5,
+                    "metric": "steps",
+                    "order": "desc",
+                    "order_by": "value"
+                  }
+                },
+                "workouts": {
+                  "summary": "Number of runs per month",
+                  "value": {
+                    "agg": "count",
+                    "group_by": [
+                      "month"
+                    ],
+                    "metric": "workout",
+                    "workout_type": "run"
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/Query"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Invalid request (unknown value, `from` after `to`, a filter that does not fit the metric)."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The data store rejected the query."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The data store is down, or the data tables do not exist yet."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The query took longer than the time limit."
+          }
+        },
+        "summary": "Run a structured query over the health data",
+        "tags": [
+          "query"
+        ]
+      }
+    }
+  }
+}

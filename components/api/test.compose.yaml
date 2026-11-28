@@ -1,0 +1,6 @@
+# Used by test.sh only: the endpoint plus Trino, Polaris and the object store (no Kafka: the test inserts known rows).
+include:
+  - ../seaweedfs/compose.yaml
+  - ../polaris/compose.yaml
+  - ../trino/compose.yaml
+  - compose.yaml

@@ -1,0 +1,21 @@
+# Query endpoint (FastAPI) on top of Trino. Needs Trino: boot it through test.sh or the root compose.
+# ponytail: no authentication and no user scoping yet (FR-E7); the governance work puts them in front.
+services:
+  api:
+    build: .
+    image: hqs-api:0.1.0
+    depends_on:
+      trino:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8000}:8000" # POST /query, docs at /docs
+    environment:
+      TRINO_HOST: trino
+      QUERY_TIMEOUT_S: ${QUERY_TIMEOUT_S:-20}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 3s
+    restart: unless-stopped
