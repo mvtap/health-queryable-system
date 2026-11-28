@@ -68,5 +68,7 @@ done
 [ "$NOW" = "$EXPECTED" ] || fail "sink did not finish in time. In tables: $NOW. Expected: $EXPECTED. See: docker compose logs connect"
 
 say "DONE: the sink has landed all $TOTAL events. Raw tables: $NOW"
+echo "Endpoint:    curl -s -X POST localhost:8000/query -H 'Content-Type: application/json' \\"
+echo "               -d '{\"metric\":\"heart_rate\",\"agg\":\"avg\",\"group_by\":[\"day\"],\"from\":\"2026-10-01\",\"to\":\"2026-10-03\"}'   (docs: localhost:8000/docs)"
 echo "Query them:  docker compose exec trino trino   (SHOW TABLES FROM lakehouse.raw)"
 echo "         or: DBeaver, jdbc:trino://localhost:8080/lakehouse?SSL=false, any user, no password"
