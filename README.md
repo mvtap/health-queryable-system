@@ -54,6 +54,27 @@ sink commits every 60 s). The stack stays up. Query it with the Trino CLI
 (`jdbc:trino://localhost:8080/lakehouse?SSL=false`, any user, no password). `docker compose down` stops it;
 `docker compose down -v` also deletes the data. Each component also has its own `test.sh` under `components/`.
 
+## Query endpoint
+
+`POST http://localhost:8000/query` takes structured filters and returns JSON rows. Interactive docs (Swagger UI, with a ready example request) at http://localhost:8000/docs, ReDoc at `/redoc`, and the specification in the repo at [docs/api/openapi.json](docs/api/openapi.json) (regenerate with `scripts/export-openapi.sh`; the endpoint test fails if it is out of date).
+The rules are applied in one place: re-sent events count once, readings flagged `suspect` and impossible heart rates are left out (unless `include_suspect` is true), and days, weeks and months are the user's **local** ones (event time plus the device's reported offset). The response carries the columns with units, the row count, a `truncated` flag, how many readings were used, the first and last reading, the rules applied and the SQL that ran.
+
+```bash
+# average heart rate per local day, all users
+curl -s -X POST localhost:8000/query -H 'Content-Type: application/json' \
+  -d '{"metric":"heart_rate","agg":"avg","group_by":["day"],"from":"2026-10-01","to":"2026-10-07"}'
+
+# total steps per user, top 5
+curl -s -X POST localhost:8000/query -H 'Content-Type: application/json' \
+  -d '{"metric":"steps","agg":"sum","group_by":["user"],"order_by":"value","order":"desc","limit":5}'
+
+# one user's deep sleep, in seconds, by week
+curl -s -X POST localhost:8000/query -H 'Content-Type: application/json' \
+  -d '{"metric":"sleep_stage","sleep_stage":"deep","agg":"sum","users":["u0001"],"group_by":["week"]}'
+```
+
+Filters: `users`, `from`, `to`, `workout_type`, `sleep_stage`, `include_suspect`. Aggregations: `avg`, `min`, `max`, `sum`, `count`, `p50`, `p95`. Grouping: `user`, `day`, `week`, `month`. Bad input gets a 422; a query that takes longer than 20 s a 504; the data store being down a 503. `status: no_data_in_range` tells "no readings" apart from a result.
+
 ## Architecture
 
 TBD (diagram).

@@ -52,6 +52,10 @@ Requirements that bind both (`docs/requirements.md`): filters by user, metric, t
 - A read-only Trino identity needs Trino access control, which is not set up yet. Until then the endpoint is the only door for users, and the read-only guarantee relies on the server code plus the row limit and timeout. This closes with the governance work.
 - Filters and SQL parameters are bound, never concatenated.
 
+- **First version (2026-11-28)** reads the raw tables and applies the quality rules itself (one copy per event, suspect and out-of-range heart rate excluded). When the curated layer exists, the rules move there and the endpoint reads it; the request and response do not change.
+- Dates are interpreted in each user's local time, from the offset the device reported with the event (contract: `tz_offset_min`), not from a named timezone chosen by the caller. A per-request timezone is a later addition.
+- Trino is queried with a fixed UTC session and a run-time limit per query; a query over the limit becomes a 504, distinct from other failures (FR-E5). Trino's own error text stays in the log.
+
 ## Dissent
 
 The devil's-advocate role argues for **raw SQL only (A)**: it is the shortest path, the natural-language layer needs the validator anyway, and structured filters invent a small query language that will always lag behind the questions people ask. It is right that B can feel limiting. We accept that because the reference questions are all aggregations over metric, user and time, which B covers, and because B is the only option where the quality rules cannot be bypassed by a caller.
