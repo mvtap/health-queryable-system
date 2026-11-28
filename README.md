@@ -78,7 +78,9 @@ Query engine: Trino 484, single node, reading and writing Iceberg through Polari
 
 Query endpoint: structured filters as the main route, optional read-only SQL, Python with FastAPI ([ADR 0003](docs/adr/0003-query-endpoint-shape.md)).
 
-TBD: remaining decisions (streaming, NL layer). Decision records: [docs/adr/](docs/adr/README.md).
+Streaming ingestion: Apache Kafka (KRaft) and the Apache Iceberg sink connector write the raw tables, one per metric ([ADR 0004](docs/adr/0004-streaming-ingestion-kafka-iceberg-sink.md)).
+
+TBD: remaining decisions (NL layer). Decision records: [docs/adr/](docs/adr/README.md).
 
 ## AI usage
 

@@ -43,10 +43,11 @@ Licence and activity were checked on 2026-11-27 (GitHub).
 - **Polaris does not create its own schema.** The `polaris_schema` schema must exist before the bootstrap (an init script does it), and the Postgres role runs with serializable isolation, as in Polaris's own guide.
 - **No credential vending.** SeaweedFS is declared STS-unavailable (`stsUnavailable: true`), so engines use the S3 keys directly. Access is enforced at the catalog and query layers, not per table at the storage layer. Per-layer buckets and per-service principals reduce the exposure (roadmap).
 - **Purge on drop.** Polaris refuses `DROP TABLE` unless the catalog sets `polaris.config.drop-with-purge.enabled`, and Trino always asks for a purge. We set it at catalog creation (`setup.sh`), so dropping a table deletes its files. Found by the Trino test; a catalog created before this setting needs `down -v` once.
+- **Endpoint handed to clients.** Polaris gives the `endpoint` of the storage configuration to every client, and the Kafka Connect sink's S3 client obeys it over its own. Both endpoints are therefore the in-network address (`seaweedfs:8333`); a `localhost` address broke the sink (ADR 0004).
 - **One root principal** serves all internal services for now. Per-service principals with least privilege belong to the governance work.
 - **Footprint:** Polaris ~400 MiB plus Postgres, on top of the object store. Acceptable, but it is the heaviest single service in the stack.
 
 ## What would change this decision
 
-- Polaris fails to work with the Kafka Connect sink over the REST catalog (not yet tested). Trino 484 is verified: OAuth2, static S3 keys, create, insert and read all work (`components/trino/test.sh`). Lakekeeper is the first alternative; every option here speaks the same Iceberg REST API, so switching changes setup and authorization, not the engines.
+- Polaris fails to work with a future engine over the REST catalog. Trino 484 and the Kafka Connect Iceberg sink are verified (`components/trino/test.sh`, `components/ingest/test.sh`): OAuth2, static S3 keys, create, insert and read all work (`components/trino/test.sh`). Lakekeeper is the first alternative; every option here speaks the same Iceberg REST API, so switching changes setup and authorization, not the engines.
 - The footprint stops the stack from booting on a modest machine.

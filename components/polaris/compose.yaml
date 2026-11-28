@@ -73,7 +73,9 @@ services:
       CLIENT_SECRET: ${POLARIS_CLIENT_SECRET:-hqs-polaris-secret}
       CATALOG_NAME: ${POLARIS_CATALOG:-lakehouse}
       S3_BUCKET: ${S3_BUCKET:-warehouse}
-      S3_ENDPOINT: ${S3_ENDPOINT_EXTERNAL:-http://localhost:8333}
+      # Same address for both: the catalog hands `endpoint` to its clients (Connect's S3FileIO obeys it over its own
+      # setting), and every client runs inside the compose network. A host-side address would break them.
+      S3_ENDPOINT: http://seaweedfs:8333
       S3_ENDPOINT_INTERNAL: http://seaweedfs:8333
     volumes:
       - ./setup.sh:/setup.sh:ro
