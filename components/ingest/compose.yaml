@@ -45,7 +45,7 @@ services:
         condition: service_completed_successfully
     command: ["/opt/kafka/bin/connect-distributed.sh", "/etc/connect/connect-distributed.properties"]
     ports:
-      - "8083:8083" # Connect REST API
+      - "${CONNECT_PORT:-8083}:8083" # Connect REST API
     volumes:
       - ./connect-distributed.properties:/etc/connect/connect-distributed.properties:ro
     healthcheck:

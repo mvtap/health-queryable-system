@@ -9,7 +9,7 @@ services:
       polaris-setup:
         condition: service_healthy
     ports:
-      - "8080:8080"
+      - "${TRINO_PORT:-8080}:8080"
     environment:
       POLARIS_CATALOG: ${POLARIS_CATALOG:-lakehouse}
       POLARIS_CLIENT_ID: ${POLARIS_CLIENT_ID:-root}
