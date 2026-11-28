@@ -1,0 +1,7 @@
+# Used by test.sh only: the ingestion plus everything it needs (relative paths resolve per included file).
+include:
+  - ../seaweedfs/compose.yaml
+  - ../polaris/compose.yaml
+  - ../trino/compose.yaml
+  - ../kafka/compose.yaml
+  - compose.yaml

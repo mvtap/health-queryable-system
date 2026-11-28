@@ -1,0 +1,73 @@
+# Ingestion: Kafka Connect with the Apache Iceberg sink writes the topic into the raw Iceberg tables.
+# Needs Kafka, SeaweedFS, Polaris and Trino (Trino creates the typed raw tables): boot it through test.sh or the root compose.
+# ponytail: one Connect worker, 2 tasks; commits every COMMIT_INTERVAL_MS (the 5-minute micro-batch limit is the ceiling).
+# ponytail: the sink's own S3 keys and Polaris root credentials come from the environment (local-dev defaults).
+x-env: &env
+  KAFKA_TOPIC: ${KAFKA_TOPIC:-health-events}
+  CONTROL_TOPIC: ${CONTROL_TOPIC:-iceberg-control}
+  COMMIT_INTERVAL_MS: ${COMMIT_INTERVAL_MS:-60000}
+  POLARIS_CATALOG: ${POLARIS_CATALOG:-lakehouse}
+  POLARIS_CLIENT_ID: ${POLARIS_CLIENT_ID:-root}
+  POLARIS_CLIENT_SECRET: ${POLARIS_CLIENT_SECRET:-hqs-polaris-secret}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:-hqs-access-key}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:-hqs-secret-key}
+services:
+  # The sink coordinates its commits through a control topic (the broker does not auto-create topics).
+  ingest-topics:
+    image: apache/kafka:4.1.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--create", "--if-not-exists",
+                 "--topic", "${CONTROL_TOPIC:-iceberg-control}", "--partitions", "1", "--replication-factor", "1"]
+    restart: "no"
+
+  # One-shot: typed raw tables, created through Trino.
+  raw-tables:
+    image: trinodb/trino:484
+    depends_on:
+      trino:
+        condition: service_healthy
+    entrypoint: ["trino", "--server", "http://trino:8080", "--file", "/raw-tables.sql"]
+    volumes:
+      - ./raw-tables.sql:/raw-tables.sql:ro
+    restart: "no"
+
+  connect:
+    build: .
+    image: hqs-connect:1.12.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+      ingest-topics:
+        condition: service_completed_successfully
+      raw-tables:
+        condition: service_completed_successfully
+    command: ["/opt/kafka/bin/connect-distributed.sh", "/etc/connect/connect-distributed.properties"]
+    ports:
+      - "8083:8083" # Connect REST API
+    volumes:
+      - ./connect-distributed.properties:/etc/connect/connect-distributed.properties:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/connectors >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 10s
+    restart: unless-stopped
+
+  # One-shot (kept alive so `up --wait` sees it healthy): registers the sink connector (create-or-update).
+  connect-setup:
+    image: alpine/curl:8.23.0
+    depends_on:
+      connect:
+        condition: service_healthy
+    environment: *env
+    volumes:
+      - ./register-sink.sh:/register-sink.sh:ro
+    entrypoint: ["/bin/sh", "/register-sink.sh"]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/sink-registered"]
+      interval: 1s
+      timeout: 5s
+      retries: 120
