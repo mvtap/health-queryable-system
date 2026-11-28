@@ -44,6 +44,11 @@ for i in $(seq 1 36); do
 done
 [ "$GOT" = "$EXPECTED" ] || fail "counts differ. sent: $EXPECTED / in tables: $GOT"
 
+# 4a. raw is partitioned by arrival day, so late events never touch a closed partition
+for m in heart_rate sleep_stage steps workout; do
+  sql "SHOW CREATE TABLE lakehouse.raw.$m" | grep -q "day(ingest_ts)" || fail "raw.$m is not partitioned by day(ingest_ts)"
+done
+
 # 4. routing: each table holds only its own metric, and nested attrs came through typed
 for m in heart_rate sleep_stage steps workout; do
   [ "$(sql "SELECT count(*) FROM lakehouse.raw.$m WHERE metric <> '$m'")" = 0 ] || fail "raw.$m has events of another metric"

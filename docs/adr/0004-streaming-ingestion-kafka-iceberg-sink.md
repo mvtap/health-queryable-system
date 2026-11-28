@@ -15,7 +15,8 @@ Other constraints: open-source licence, actively maintained, scalable, `docker c
 1. **Broker: Apache Kafka 4.1.0**, KRaft mode (no ZooKeeper), one node. One topic, `health-events`, three partitions, keyed by `user_id` so one user's events keep their order.
 2. **Writer: Kafka Connect with the Apache Iceberg sink connector (1.12.0)**, one worker and two tasks. It reads the topic and routes each event by its `metric` field to `raw.heart_rate`, `raw.steps`, `raw.sleep_stage` or `raw.workout`, committing every 60 seconds (configurable; the ceiling is 5 minutes).
 3. **The raw tables are created before the sink starts**, with typed columns from the data contract, through Trino (`components/ingest/raw-tables.sql`). The sink does not create tables.
-4. The same topic can later feed a stream processor (Kafka Streams or Flink) for the curated layer without touching the raw path.
+4. **Raw tables are partitioned by `day(ingest_ts)`**, the day of arrival, not of event time. Raw is append-only, so a late event lands in today's partition and the partitions of past days never change again. A downstream job can process a closed day without a later write changing it, and compaction can rewrite a closed day without racing the sink.
+5. The same topic can later feed a stream processor (Kafka Streams or Flink) for the curated layer without touching the raw path.
 
 Tested end to end in `components/ingest/test.sh`: events from the generator go through Kafka and the sink into the four tables, the counts match what was sent per metric (duplicates included), each table holds only its metric, and nested `attrs` arrive typed.
 
@@ -55,6 +56,7 @@ Found while building and testing:
 - **Control-channel timing.** The sink advances its control consumer once per poll loop of the Connect task. Connect's idle poll lasts up to `offset.flush.interval.ms` (60 s by default), longer than the 45 s consumer session, so the broker evicted the control consumer and nothing was ever committed (commits "to 0 tables", no error). Setting `offset.flush.interval.ms=2000` fixes it. This is a trap for anyone who copies a default Connect worker configuration.
 - **Catalog endpoint wins over the client's.** Polaris hands the `endpoint` of its storage configuration to every client, and the sink's S3 client obeys it over its own setting. With a host-style address (`localhost:8333`) the sink failed to reach the store. Both endpoints in the catalog are now the in-network address, since every client runs inside the compose network (ADR 0001).
 - **Tables are created up front.** The sink needs them to exist. The DDL is hand-written from the contract for now; generating it from the contract is roadmap.
+- **Raw is read by arrival day.** Queries on raw by event time do not prune partitions. That is accepted: users query the curated layer, which is partitioned by event time. `ingest_ts` is set by the producer (simulated by the generator); a real deployment would stamp it at the ingestion gateway.
 - **Small files.** One commit per interval makes small files per partition. Compaction (a scheduled job) is roadmap.
 - **Commits are visible after at most one interval** (60 s here), inside the 5-minute limit. Data newer than the last commit is not queryable yet.
 - **Exactly-once** is documented by the connector; we tested the happy path only, not crashes in the middle of a commit.

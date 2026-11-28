@@ -57,9 +57,19 @@ still_there "a polaris restart"
 "${DC[@]}" down >/dev/null 2>&1; "${DC[@]}" up -d --wait >/dev/null 2>&1
 still_there "a full down/up"
 
+# 5b. a catalog left with old settings (an older run) is brought up to date when the setup runs again
+VER=$(curl -fsS "${auth[@]}" "$API/management/v1/catalogs/$CAT" | sed -n 's/.*"entityVersion" *: *\([0-9]*\).*/\1/p')
+curl -fsS "${auth[@]}" -H 'Content-Type: application/json' -X PUT "$API/management/v1/catalogs/$CAT" -d "{\"currentEntityVersion\": $VER,
+  \"properties\": {\"default-base-location\": \"s3://${S3_BUCKET:-warehouse}\"}, \"storageConfigInfo\": {\"storageType\": \"S3\",
+  \"allowedLocations\": [\"s3://${S3_BUCKET:-warehouse}\"], \"endpoint\": \"http://localhost:8333\", \"stsUnavailable\": true}}" >/dev/null
+"${DC[@]}" restart polaris-setup >/dev/null 2>&1; "${DC[@]}" up -d --wait >/dev/null 2>&1
+CATJ=$(curl -fsS "${auth[@]}" "$API/management/v1/catalogs/$CAT")
+echo "$CATJ" | grep -q 'drop-with-purge' || fail "setup did not restore the catalog properties"
+echo "$CATJ" | grep -q '"endpoint":"http://seaweedfs:8333"' || fail "setup did not restore the S3 endpoint: $CATJ"
+
 # 6. clean up what the test created (the layer namespaces stay)
 for U in smoke/tables/t smoke; do
   [ "$(status "${auth[@]}" -X DELETE "$API/catalog/v1/$CAT/namespaces/$U")" = 204 ] || fail "could not delete $U"
 done
 
-echo "ok: polaris auth, catalog '$CAT', namespaces raw+curated, table created, metadata in S3, state survives restart and down/up ($LOC)"
+echo "ok: polaris auth, catalog '$CAT', namespaces raw+curated, table created, metadata in S3, state survives restart and down/up, old catalog settings updated ($LOC)"
