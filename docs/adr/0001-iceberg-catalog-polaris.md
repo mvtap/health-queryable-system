@@ -45,6 +45,7 @@ Licence and activity were checked on 2026-11-27 (GitHub).
 - **Purge on drop.** Polaris refuses `DROP TABLE` unless the catalog sets `polaris.config.drop-with-purge.enabled`, and Trino always asks for a purge. We set it with the catalog (`setup.sh`), so dropping a table deletes its files. Found by the Trino test.
 - **Endpoint handed to clients.** Polaris gives the `endpoint` of the storage configuration to every client, and the Kafka Connect sink's S3 client obeys it over its own. Both endpoints are therefore the in-network address (`seaweedfs:8333`); a `localhost` address broke the sink (ADR 0004).
 - **Setup updates an existing catalog.** The setup step creates the catalog, and if it already exists (a data volume from an older run) updates its settings to the current ones, so a settings change does not need `down -v` (tested in `components/polaris/test.sh`).
+- **Concurrent writers need retries.** With the serializable Postgres transactions Polaris relies on, two clients committing at the same time can hit a serialization failure, and by default Polaris does not retry it. The Kafka sink and the Flink job do commit concurrently, so Polaris is configured to retry (ADR 0004).
 - **One root principal** serves all internal services for now. Per-service principals with least privilege belong to the governance work.
 - **Footprint:** Polaris ~400 MiB plus Postgres, on top of the object store. Acceptable, but it is the heaviest single service in the stack.
 
