@@ -1,0 +1,13 @@
+# One-shot: creates the typed raw tables and the curated tables through Trino (Iceberg tables are declared, not
+# inferred: the Kafka sink and the Flink job write into them). Safe to run again.
+services:
+  schema-init:
+    image: trinodb/trino:484
+    depends_on:
+      trino:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c", "trino --server http://trino:8080 --file /raw-tables.sql && trino --server http://trino:8080 --file /curated-tables.sql"]
+    volumes:
+      - ./raw-tables.sql:/raw-tables.sql:ro
+      - ./curated-tables.sql:/curated-tables.sql:ro
+    restart: "no"

@@ -1,5 +1,5 @@
 # Ingestion: Kafka Connect with the Apache Iceberg sink writes the topic into the raw Iceberg tables.
-# Needs Kafka, SeaweedFS, Polaris and Trino (Trino creates the typed raw tables): boot it through test.sh or the root compose.
+# Needs Kafka, SeaweedFS, Polaris, Trino and the tables (schema-init): boot it through test.sh or the root compose.
 # ponytail: one Connect worker, 2 tasks; commits every COMMIT_INTERVAL_MS (the 5-minute micro-batch limit is the ceiling).
 # ponytail: the sink's own S3 keys and Polaris root credentials come from the environment (local-dev defaults).
 x-env: &env
@@ -22,17 +22,6 @@ services:
                  "--topic", "${CONTROL_TOPIC:-iceberg-control}", "--partitions", "1", "--replication-factor", "1"]
     restart: "no"
 
-  # One-shot: typed raw tables, created through Trino.
-  raw-tables:
-    image: trinodb/trino:484
-    depends_on:
-      trino:
-        condition: service_healthy
-    entrypoint: ["trino", "--server", "http://trino:8080", "--file", "/raw-tables.sql"]
-    volumes:
-      - ./raw-tables.sql:/raw-tables.sql:ro
-    restart: "no"
-
   connect:
     build: .
     image: hqs-connect:1.12.0
@@ -41,7 +30,7 @@ services:
         condition: service_healthy
       ingest-topics:
         condition: service_completed_successfully
-      raw-tables:
+      schema-init:
         condition: service_completed_successfully
     command: ["/opt/kafka/bin/connect-distributed.sh", "/etc/connect/connect-distributed.properties"]
     ports:

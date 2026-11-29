@@ -1,5 +1,5 @@
 #!/bin/sh
-# Creates the Iceberg catalog on the object store (DROP TABLE may delete files: Trino always asks for a purge), its layer namespaces (raw, curated), and grants the root principal's catalog_admin
+# Creates the Iceberg catalog on the object store (DROP TABLE may delete files: Trino always asks for a purge), its layer namespaces (raw, curated, quarantine), and grants the root principal's catalog_admin
 # role the right to manage content. Safe to run again: an existing catalog is updated to the current settings.
 set -eu
 API=http://polaris:8181/api
@@ -32,13 +32,13 @@ esac
 curl -fsS -X PUT "$API/management/v1/catalogs/$CATALOG_NAME/catalog-roles/catalog_admin/grants" \
   -H "$H1" -H "$H2" -H "$H3" -d '{"type":"catalog","privilege":"CATALOG_MANAGE_CONTENT"}'
 
-# Layer namespaces: raw = as received, curated = validated + cleaned. Tables are created by their writers.
-for NS in raw curated; do
+# Layer namespaces: raw = as received, curated = validated + cleaned, quarantine = rows the contract's rules rejected. Tables are created by their writers.
+for NS in raw curated quarantine; do
   CODE=$(curl -s -o /tmp/out -w '%{http_code}' -X POST "$API/catalog/v1/$CATALOG_NAME/namespaces" \
     -H "$H1" -H "$H2" -H "$H3" -d "{\"namespace\":[\"$NS\"],\"properties\":{}}")
   case "$CODE" in 200 | 409) ;; *) echo "setup: create namespace $NS failed ($CODE)" >&2; cat /tmp/out >&2; exit 1 ;; esac
 done
 
-echo "setup: catalog '$CATALOG_NAME' ready on s3://$S3_BUCKET, namespaces raw and curated"
+echo "setup: catalog '$CATALOG_NAME' ready on s3://$S3_BUCKET, namespaces raw, curated and quarantine"
 touch /tmp/polaris-setup-done
 exec tail -f /dev/null

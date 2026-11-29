@@ -67,9 +67,25 @@ def check_event(e):
     return [f"unknown metric {e.get('metric')!r}"] if obj is None else check_props(obj["properties"], e, e["metric"])
 
 
-def run(seed):
+def load_generator():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("contract_generate", ROOT / "contracts" / "generate.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    return gen
+
+
+def generated_files_are_current():
+    """The table definitions and the Flink job are generated from the contract: they must not be stale."""
+    gen = load_generator()
+    stale = [str(p.relative_to(ROOT)) for p, text in gen.render().items() if not p.exists() or p.read_text() != text]
+    assert not stale, f"generated from the contract but out of date: {stale}. Run scripts/generate-from-contract.sh"
+
+
+def run(seed, violations=1):
     # window spans the DST change on 2026-10-25
-    cmd = [sys.executable, str(GEN), "--users", "12", "--days", "5", "--start", "2026-10-22", "--seed", str(seed), "--out", "-"]
+    cmd = [sys.executable, str(GEN), "--users", "12", "--days", "5", "--start", "2026-10-22", "--seed", str(seed),
+           "--violations", str(violations), "--out", "-"]
     return subprocess.run(cmd, capture_output=True, text=True, check=True).stdout
 
 
@@ -80,6 +96,7 @@ def check():
     events = [json.loads(line) for line in raw.splitlines()]
     assert len(events) > 1000
 
+    generated_files_are_current()
     odcs_errs = sorted(Draft201909Validator(ODCS_SCHEMA).iter_errors(CONTRACT), key=str)
     assert not odcs_errs, f"contract is not valid ODCS v3.2.0: {odcs_errs[0].message}"
     missing = [f"{o['name']}.{b}" for o in OBJECTS.values() for b in unlabelled(o["properties"])]
@@ -94,9 +111,11 @@ def check():
         for q in o.get("quality", []):
             cp = {c["property"]: c["value"] for c in q.get("customProperties", [])}
             if "cleanAction" in cp:
-                assert "dqFlag" in cp and cp["cleanAction"] in {"set_null", "drop_later_copies", "flag_only"}, q["id"]
+                assert "dqFlag" in cp and cp["cleanAction"] in {"quarantine", "correct", "set_null", "drop_later_copies", "flag_only"}, q["id"]
+                if cp["cleanAction"] == "correct":
+                    assert isinstance(cp.get("set"), dict) and cp["set"] and "predicate" in cp, q["id"]
             if "predicate" in cp:
-                assert cp["predicate"] in q["query"], q["id"]
+                assert load_generator().to_trino(cp["predicate"]) in q["query"], q["id"]  # query = predicate in Trino SQL
     assert [e["ingest_ts"] for e in events] == sorted(e["ingest_ts"] for e in events), "must be ordered by ingest_ts"
     assert all(e["ingest_ts"] > e["event_ts"] for e in events)
 
@@ -108,8 +127,24 @@ def check():
     assert any(e["ingest_ts"][:13] > e["event_ts"][:13] for e in events), "expected late arrivals"
     assert {e["tz_offset_min"] for e in events} >= {60, 120}, "expected a DST offset change"
 
-    uniq = {e["event_id"]: e for e in events}.values()
     ts = lambda s: datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
+    # the consistency rules of the contract are broken on purpose, in schema-valid ways (--violations): the same events
+    # exist with and without them, the clean run is the truth the schedule checks use, the default run has the violations
+    clean = [json.loads(line) for line in run(1, 0).splitlines()]
+    assert {e["event_id"] for e in events} == {e["event_id"] for e in clean}, "violations must not change which events exist"
+    broken = {"duration": 0, "interval": 0, "swapped": 0}
+    heavy = [json.loads(line) for line in run(1, 8).splitlines()]  # a small data set: raise the rate to see every kind
+    for e in heavy:
+        errs = check_event(e)
+        assert not errs, f"violations must stay schema-valid {errs[0]}: {e}"
+    for e in {e["event_id"]: e for e in heavy}.values():
+        if e["metric"] in ("sleep_stage", "workout"):
+            d = (ts(e["attrs"]["end_ts"]) - ts(e["event_ts"])).total_seconds()
+            broken["interval"] += d <= 0
+            broken["duration"] += d > 0 and e["value"] != d
+        broken["swapped"] += e["metric"] == "workout" and e["attrs"]["max_hr"] < e["attrs"]["avg_hr"]
+    assert all(broken.values()), f"expected every kind of violation: {broken}"
+    uniq = {e["event_id"]: e for e in clean}.values()
     for e in uniq:  # contract rules typed `text`: value is the duration; max_hr >= avg_hr
         if e["metric"] in ("sleep_stage", "workout"):
             assert e["value"] == (ts(e["attrs"]["end_ts"]) - ts(e["event_ts"])).total_seconds() > 0, e

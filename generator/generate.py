@@ -183,11 +183,30 @@ def gen_user(uid, a, out):
             ev["ingest_ts"] = iso(ing)
             out.append((ev["ingest_ts"], json.dumps(ev, separators=(",", ":"))))
 
+    vrng = random.Random(f"{a.seed}:{uid}:violations")  # own stream: the base data does not depend on the violations
+
+    def violate(metric, start, value, attrs):
+        """Sometimes the device gets a consistency rule wrong (always schema-valid): a duration that is not end minus
+        start, an end before the start, and for workouts the peak and average heart rate swapped."""
+        r, m = vrng.random(), a.violations
+        wrong = value + vrng.choice([-1, 1]) * vrng.randint(60, 600)
+        if metric == "sleep_stage":
+            bad = 0.010 * m, 0.003 * m  # wrong duration, end before start
+        else:
+            bad = 0.050 * m, 0.030 * m
+        if r < bad[0]:
+            return max(1, wrong), attrs
+        if r < bad[0] + bad[1]:
+            return value, {**attrs, "end_ts": iso(start - timedelta(seconds=vrng.randint(60, 600)))}
+        if metric == "workout" and r < bad[0] + bad[1] + 0.050 * m:
+            return value, {**attrs, "avg_hr": attrs["max_hr"], "max_hr": attrs["avg_hr"]}
+        return value, attrs
+
     for k, segs in nights.items():
         sid = f"{uid}-{day(k).isoformat()}"
         for stage, s, e in segs:
-            emit("sleep_stage", s, int((e - s).total_seconds()), "s",
-                 {"stage": stage, "end_ts": iso(e), "session_id": sid}, end=e)
+            value, attrs = violate("sleep_stage", s, int((e - s).total_seconds()), {"stage": stage, "end_ts": iso(e), "session_id": sid})
+            emit("sleep_stage", s, value, "s", attrs, end=e)
 
     ws, we = utc(d0, 0), utc(day(n), 0)
 
@@ -250,10 +269,11 @@ def gen_user(uid, a, out):
         if not w["hrs"]:
             continue
         h = w["hrs"]
-        emit("workout", w["s"], w["dur"] * 60, "s",
-             {"type": w["type"], "end_ts": iso(w["e"]), "avg_hr": round(sum(h) / len(h)), "max_hr": max(h),
-              "kcal": round(w["dur"] * w["kpm"] * rng.uniform(0.9, 1.1)),
-              "distance_m": round(w["dur"] / 60 * w["kmh"] * 1000 * rng.gauss(1, 0.05))}, end=w["e"])
+        value, attrs = violate("workout", w["s"], w["dur"] * 60,
+                               {"type": w["type"], "end_ts": iso(w["e"]), "avg_hr": round(sum(h) / len(h)), "max_hr": max(h),
+                                "kcal": round(w["dur"] * w["kpm"] * rng.uniform(0.9, 1.1)),
+                                "distance_m": round(w["dur"] / 60 * w["kmh"] * 1000 * rng.gauss(1, 0.05))})
+        emit("workout", w["s"], value, "s", attrs, end=w["e"])
 
 
 def main():
@@ -262,6 +282,8 @@ def main():
     ap.add_argument("--start", default="2026-10-01", help="first local day (YYYY-MM-DD)")
     ap.add_argument("--days", type=int, default=31)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--violations", type=float, default=1.0,
+                    help="multiplier for how often sleep and workout events break the contract's consistency rules (0 = never)")
     ap.add_argument("--out", default="data/events.ndjson", help="file path, or - for stdout")
     a = ap.parse_args()
     out = []

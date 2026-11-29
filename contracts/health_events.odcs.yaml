@@ -8,7 +8,7 @@ apiVersion: v3.2.0
 kind: DataContract
 id: 3f1c2d64-8a47-4d19-9c3e-6b0a5e8d2f71
 name: health_events
-version: 1.1.0
+version: 1.4.0
 status: active
 domain: health
 description:
@@ -43,30 +43,24 @@ schema:
         dimension: accuracy
         query: SELECT COUNT(*) FROM {object} WHERE value < 30 OR value > 220
         mustBe: 0
-        description: Heart rate must be physiologically plausible (30-220 bpm), whether or not the device flagged it. The 0-300 bound on `value` is only an envelope sanity limit; this rule is the plausibility check.
+        description: Heart rate must be physiologically plausible (30-220 bpm), whether or not the device flagged it. A violating reading is moved to quarantine, not corrected. The 0-300 bound on `value` is only an envelope sanity limit; this rule is the plausibility check.
         customProperties:
           - property: dqFlag
             value: out_of_range
           - property: cleanAction
-            value: set_null
+            value: quarantine
           - property: predicate
             value: value < 30 OR value > 220
       - id: hr_spike
         type: text
         dimension: accuracy
-        description: A reading that differs from the median of the same user's previous readings by more than the allowed deviation is a spike. Initial values, to be tuned against the generator's known artefacts (workout starts must not trigger it).
-        customProperties:
-          - property: dqFlag
-            value: spike
-          - property: cleanAction
-            value: set_null
-          - property: needsState
-            value: true
-          - property: window
-            value: 5
-            description: Number of previous readings in the median.
-          - property: maxDeviationBpm
-            value: 40
+        description: >-
+          NOT APPLIED (documentation only, no cleaning metadata). Intended: a reading far from its neighbours is a spike.
+          A first version compared each reading with the median of the same user's last 5 readings (maxDeviationBpm 40) and
+          was measured on the generator's data: it flagged 1707 of 47902 readings, of which about 1590 were valid readings at
+          the start of a workout or in recovery, where heart rate really moves 25 bpm every 30 s while resting readings are
+          minutes apart. It would have caught about 50 real artefacts (in-range, +60 bpm). Needs a time-aware, centred
+          comparison; see the roadmap. Until then such artefacts stay in the curated layer unflagged.
       - &q_duplicate
         id: duplicate_event_id
         type: sql
@@ -93,6 +87,20 @@ schema:
             value: flag_only
           - property: lateAfterSeconds
             value: 3600
+      - &q_device_suspect
+        id: device_suspect
+        type: sql
+        dimension: accuracy
+        query: SELECT COUNT(*) FROM {object} WHERE quality = 'suspect'
+        mustBe: 0
+        description: The device flagged the reading as a probable sensor fault. The raw layer keeps it; the curated layer does not, it goes to quarantine.
+        customProperties:
+          - property: dqFlag
+            value: device_suspect
+          - property: cleanAction
+            value: quarantine
+          - property: predicate
+            value: quality = 'suspect'
     properties:
       - &p_schema_version
         name: schema_version
@@ -208,6 +216,7 @@ schema:
     quality:
       - *q_duplicate
       - *q_late
+      - *q_device_suspect
     properties:
       - *p_schema_version
       - *p_event_id
@@ -260,10 +269,39 @@ schema:
     quality:
       - *q_duplicate
       - *q_late
-      - id: sleep_value_is_duration
-        type: text
+      - *q_device_suspect
+      - &q_bad_interval
+        id: bad_interval
+        type: sql
         dimension: consistency
-        description: value equals the seconds between event_ts and attrs.end_ts, and end_ts is after event_ts.
+        query: SELECT COUNT(*) FROM {object} WHERE attrs.end_ts <= event_ts
+        mustBe: 0
+        description: The end of the event is after its start. A violating event is moved to quarantine; nothing in the row says which of the two times is wrong.
+        customProperties:
+          - property: dqFlag
+            value: bad_interval
+          - property: cleanAction
+            value: quarantine
+          - property: predicate
+            value: attrs.end_ts <= event_ts
+      - &q_duration
+        id: value_is_duration
+        type: sql
+        dimension: consistency
+        query: SELECT COUNT(*) FROM {object} WHERE attrs.end_ts > event_ts AND value <> date_diff('second', event_ts, attrs.end_ts)
+        mustBe: 0
+        description: value equals the seconds between event_ts and attrs.end_ts. When the two times are in order but value disagrees, value is recomputed from them (curated keeps the reported number in value_raw). Corrections only use other fields of the same row.
+        customProperties:
+          - property: dqFlag
+            value: duration_corrected
+          - property: cleanAction
+            value: correct
+          - property: predicate
+            value: attrs.end_ts > event_ts AND value <> SECONDS_BETWEEN(event_ts, attrs.end_ts)
+          - property: set
+            description: Column to correct and the expression that gives the corrected value.
+            value:
+              value: SECONDS_BETWEEN(event_ts, attrs.end_ts)
     properties:
       - *p_schema_version
       - *p_event_id
@@ -332,14 +370,27 @@ schema:
     quality:
       - *q_duplicate
       - *q_late
-      - id: workout_value_is_duration
-        type: text
-        dimension: consistency
-        description: value equals the seconds between event_ts and attrs.end_ts, and end_ts is after event_ts.
+      - *q_device_suspect
+      - *q_bad_interval
+      - *q_duration
       - id: workout_hr_order
-        type: text
+        type: sql
         dimension: consistency
-        description: attrs.max_hr is not lower than attrs.avg_hr.
+        query: SELECT COUNT(*) FROM {object} WHERE attrs.max_hr < attrs.avg_hr
+        mustBe: 0
+        description: attrs.max_hr is not lower than attrs.avg_hr. When it is, the two were swapped (the simplest explanation) and are swapped back; the raw layer keeps what arrived.
+        customProperties:
+          - property: dqFlag
+            value: hr_swapped
+          - property: cleanAction
+            value: correct
+          - property: predicate
+            value: attrs.max_hr < attrs.avg_hr
+          - property: set
+            description: Columns to correct and the expressions that give the corrected values.
+            value:
+              attrs.max_hr: attrs.avg_hr
+              attrs.avg_hr: attrs.max_hr
     properties:
       - *p_schema_version
       - *p_event_id

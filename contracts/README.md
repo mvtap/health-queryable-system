@@ -23,7 +23,8 @@ Questions you will be able to ask, for example: *What was my average resting hea
 
 ### Glossary
 
-- **Suspect:** a reading that is probably a sensor fault (for example a heart rate of 0). Kept and flagged, never silently deleted.
+- **Suspect:** a reading that is probably a sensor fault (for example a heart rate of 0). Never silently deleted: it stays in the raw layer, and the curated layer moves it to quarantine, with the reason.
+- **Quarantine:** the place for readings that failed a quality rule: impossible values, readings the device flagged, events whose duration or heart-rate figures contradict each other. Answers leave them out unless you ask for them.
 - **Late arrival:** a reading that reaches the system hours after it happened (for example the watch synced late).
 - **Pseudonymous id:** a code (`u0042`) instead of a name. It hides who you are but is not anonymous: whoever holds the mapping could find you.
 - **Micro-batch:** data is saved in small groups every few minutes, not one by one.
@@ -53,16 +54,31 @@ Skipped for now: `servers` (infra not decided), `roles`, `team`, `support`, `pri
 
 ### Quality rules drive cleaning
 
-Rules are written once, in the contract. Each cleaning rule carries machine-readable metadata in `customProperties`, so a script can turn them into processor configuration later (not built yet):
+Rules are written once, in the contract. Each cleaning rule carries machine-readable metadata in `customProperties`, and `contracts/generate.py` turns them into the curated table definitions and the Flink job that applies them (`scripts/generate-from-contract.sh`; the contract test fails if the generated files are stale):
 
 | Property | Meaning |
 |---|---|
-| `dqFlag` | Name added to the row's flags when the rule fires (`out_of_range`, `spike`, `duplicate`, `late`). |
-| `cleanAction` | `set_null` (corrected value becomes null), `drop_later_copies` (keep the first), `flag_only` (never change). |
-| `predicate` | SQL condition for stateless rules (the rule's `query` must contain it; the test checks). |
-| `needsState`, `window`, `maxDeviationBpm`, `lateAfterSeconds` | Parameters for rules that need per-user history or a threshold. |
+| `dqFlag` | Name added to the row's flags when the rule fires (`out_of_range`, `device_suspect`, `bad_interval`, `duration_corrected`, `hr_swapped`, `duplicate`, `late`). |
+| `cleanAction` | `quarantine` (the row goes to the quarantine table, not to curated), `correct` (the row stays; the columns listed in `set` get the given expressions), `set_null` (the row stays, its corrected value is null; defined, no rule uses it), `drop_later_copies` (keep the first copy), `flag_only` (never change). |
+| `predicate` | SQL condition that is true when the row **violates** the rule (stateless rules). Portable SQL plus `SECONDS_BETWEEN(a, b)`, which the generator renders per dialect; the rule's `query` (Trino SQL, for monitoring the raw layer) must be the same condition, and the test checks. |
+| `set` | For `correct`: a mapping from the column to correct (`value`, or `attrs.<field>`) to the expression that gives its corrected value. Expressions use only other fields of the same row. |
+| `lateAfterSeconds` | Threshold of the late-arrival rule. |
 
-The raw layer is expected to violate these rules (they alert there); the curated layer must satisfy them. The generator sends schema-valid messages only, but half of its heart-rate artefacts are not flagged `suspect` by the device, so the rules have real work to do.
+**Correct or quarantine?** A row is corrected only when the right value follows from the row itself; otherwise it goes to quarantine, and a measurement is never invented. A duration that disagrees with the start and end times is recomputed from them; a peak heart rate below the average means the two were swapped, so they are swapped back; an end before the start cannot be fixed (nothing says which time is wrong), and neither can a heart rate of 255, so those rows are quarantined.
+
+| Rule | Applies to | Breaks when | What happens |
+|---|---|---|---|
+| `hr_out_of_range` | heart rate | value outside 30-220 bpm | quarantine |
+| `device_suspect` | all | the device flagged the reading | quarantine |
+| `bad_interval` | sleep, workout | the end is not after the start | quarantine |
+| `value_is_duration` | sleep, workout | `value` is not the seconds between start and end | `value` recomputed, flag `duration_corrected` (the reported number stays in `value_raw`) |
+| `workout_hr_order` | workout | `max_hr` below `avg_hr` | the two swapped back, flag `hr_swapped` |
+| `duplicate_event_id` | all | an `event_id` seen before | later copies dropped |
+| `late_arrival` | all | arrived over an hour after it was measured | kept, flag `late` |
+
+The generator breaks these rules on purpose, in schema-valid ways and at small rates (`--violations`, a multiplier; 0 turns it off), so the rules have real work to do. It never breaks the schema: a message that does not fit it would be a delivery problem, not a data-quality one.
+
+The raw layer is expected to violate these rules (they alert there); the curated layer must satisfy them: a row that violates a `quarantine` rule is not in curated, it is in the quarantine table with the rules that fired (and still in raw). The generator sends schema-valid messages only, but half of its heart-rate artefacts are not flagged `suspect` by the device, so the rules have real work to do.
 
 ### Classification labels
 
@@ -72,7 +88,7 @@ The raw layer is expected to violate these rules (they alert there); the curated
 
 - **Identity:** `event_id` is a deterministic hash (user, metric, event time). A re-send has the same id and content and a later `ingest_ts`; keep the first copy.
 - **Time:** all timestamps are ISO 8601 UTC (`YYYY-MM-DDTHH:MM:SSZ`). `event_ts` is when it was measured (start for sleep and workout); `ingest_ts` is when it was received. Local day = `event_ts` + `tz_offset_min` (east positive).
-- **Quality:** `quality = suspect` marks known-bad readings; kept and flagged.
+- **Quality:** `quality = suspect` marks known-bad readings; kept in raw, quarantined in curated.
 
 ### Evolution
 
@@ -97,5 +113,8 @@ It checks that the contract is valid ODCS v3.2.0 (against the vendored schema), 
 
 ## Changelog
 
+- 1.4.0 (2026-11-29): new cleaning action `correct` (with `set`). `value_is_duration` (sleep and workout) now recomputes `value` instead of quarantining, `workout_hr_order` swaps the two heart-rate figures back, and the new shared `bad_interval` quarantines an end that is not after the start. The generator violates these rules on purpose (`--violations`).
+- 1.3.0 (2026-11-29): new cleaning action `quarantine`: rows that break `hr_out_of_range`, the new `device_suspect`, or `sleep_value_is_duration`, `workout_value_is_duration` and `workout_hr_order` (now machine-readable predicates, were text) go to quarantine instead of curated. `set_null` stays defined but no rule uses it yet.
+- 1.2.0 (2026-11-29): `hr_spike` is documentation only: measured on the generator's data, the median-of-previous-readings version flagged 1707 of 47902 readings and about 1590 were valid (workout starts and recovery), so it is not applied. Table definitions and the curation job are now generated from the contract (`contracts/generate.py`).
 - 1.1.0 (2026-11-27): quality rules for cleaning (`hr_out_of_range`, `hr_spike`, `duplicate_event_id`, `late_arrival`) with machine-readable metadata. Replaces `heart_rate_ok_in_range`.
 - 1.0.0 (2026-11-27): initial. Classification on every property, descriptions, quality rules, `minCohortSize` and `ownerKey`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Smoke test: boot Polaris (Postgres-backed) with its object store, then through the REST API: token,
-# catalog and layer namespaces (raw, curated) exist, create a namespace and a table, check the table metadata is really in S3, and that the
+# catalog and layer namespaces (raw, curated, quarantine) exist, create a namespace and a table, check the table metadata is really in S3, and that the
 # catalog survives a Polaris restart and a full down/up.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -29,7 +29,7 @@ set_auth
 curl -fsS "${auth[@]}" "$API/management/v1/catalogs" | grep -q "\"$CAT\"" || fail "catalog $CAT missing"
 
 # 2b. the layer namespaces created by the setup exist
-for NS in raw curated; do
+for NS in raw curated quarantine; do
   [ "$(status "${auth[@]}" "$API/catalog/v1/$CAT/namespaces/$NS")" = 200 ] || fail "namespace $NS missing"
 done
 
@@ -72,4 +72,4 @@ for U in smoke/tables/t smoke; do
   [ "$(status "${auth[@]}" -X DELETE "$API/catalog/v1/$CAT/namespaces/$U")" = 204 ] || fail "could not delete $U"
 done
 
-echo "ok: polaris auth, catalog '$CAT', namespaces raw+curated, table created, metadata in S3, state survives restart and down/up, old catalog settings updated ($LOC)"
+echo "ok: polaris auth, catalog '$CAT', namespaces raw+curated+quarantine, table created, metadata in S3, state survives restart and down/up, old catalog settings updated ($LOC)"
