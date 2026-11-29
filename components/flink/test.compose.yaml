@@ -1,0 +1,8 @@
+# Used by test.sh only: Flink plus what it needs.
+include:
+  - ../seaweedfs/compose.yaml
+  - ../polaris/compose.yaml
+  - ../trino/compose.yaml
+  - ../schema/compose.yaml
+  - ../kafka/compose.yaml
+  - compose.yaml

@@ -1,0 +1,68 @@
+# Stream processor (Apache Flink) that builds the curated layer from the Kafka topic: it applies the data-contract
+# quality rules and writes the curated Iceberg tables (raw value, corrected value, flags).
+# Needs Kafka, Polaris, the object store and the tables (schema-init): boot it through test.sh or the root compose.
+# ponytail: one JobManager and one TaskManager (2 slots). Plenty for this volume; scale TaskManagers if it ever matters.
+# ponytail: state (de-duplication) is in memory and checkpoints are local. A TaskManager restart resumes from the last
+#   committed Kafka offsets, but forgets which events it already saw. Durable checkpoints on S3 are the upgrade.
+x-flink: &flink
+  build: .
+  image: hqs-flink:2.2
+  environment: &fenv
+    FLINK_PROPERTIES: |
+      jobmanager.rpc.address: flink-jobmanager
+      rest.address: flink-jobmanager
+      taskmanager.numberOfTaskSlots: 2
+      parallelism.default: 2
+      state.checkpoints.dir: file:///tmp/flink-checkpoints
+services:
+  flink-jobmanager:
+    <<: *flink
+    command: jobmanager
+    ports:
+      - "${FLINK_PORT:-8081}:8081" # Flink web UI and REST
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8081/overview"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+    restart: unless-stopped
+
+  flink-taskmanager:
+    <<: *flink
+    command: taskmanager
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Submits the curation job and keeps it running: if no job is running (first start, or the JobManager was
+  # restarted), it submits again. Kept alive so `up --wait` sees it healthy once the job runs.
+  flink-curate:
+    <<: *flink
+    entrypoint: ["/bin/sh", "/submit.sh"]
+    depends_on:
+      flink-taskmanager:
+        condition: service_started
+      kafka-topics:
+        condition: service_completed_successfully
+      schema-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *fenv
+      CURATE_COMMIT_INTERVAL: ${CURATE_COMMIT_INTERVAL:-60s}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-health-events}
+      POLARIS_CATALOG: ${POLARIS_CATALOG:-lakehouse}
+      POLARIS_CLIENT_ID: ${POLARIS_CLIENT_ID:-root}
+      POLARIS_CLIENT_SECRET: ${POLARIS_CLIENT_SECRET:-hqs-polaris-secret}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-hqs-access-key}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-hqs-secret-key}
+    volumes:
+      - ./curated-job.sql:/job.sql.tpl:ro
+      - ./submit.sh:/submit.sh:ro
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/job-submitted"]
+      interval: 2s
+      timeout: 5s
+      retries: 150
+    restart: unless-stopped
