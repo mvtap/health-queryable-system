@@ -6,3 +6,4 @@ include:
   - components/kafka/compose.yaml
   - components/ingest/compose.yaml
   - components/api/compose.yaml
+  - components/replay/compose.yaml

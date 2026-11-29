@@ -5,3 +5,4 @@ include:
   - ../trino/compose.yaml
   - ../kafka/compose.yaml
   - compose.yaml
+  - ../replay/compose.yaml

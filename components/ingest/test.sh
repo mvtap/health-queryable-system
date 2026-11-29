@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# End-to-end test of the raw layer: generator -> Kafka -> Iceberg sink (Connect) -> raw.* tables, read back with
+# End-to-end test of the raw layer: replay service (generator) -> Kafka -> Iceberg sink (Connect) -> raw.* tables, read back with
 # Trino. Checks every event arrived (duplicates included: raw is "as received"), routed to the right table.
 # First run builds the connector image (several minutes).
 set -euo pipefail
 cd "$(dirname "$0")"
 fail() { echo "FAIL: $*"; exit 1; }
-export COMMIT_INTERVAL_MS=10000   # test only: commit often so the test is quick
+export COMMIT_INTERVAL_MS=10000 GEN_USERS=5 GEN_DAYS=3   # test only: commit often and keep the data small
+# other host ports than the defaults, so this test also runs while the main stack is up
+export SEAWEEDFS_PORT=28333 POLARIS_PORT=28181 TRINO_PORT=28080 CONNECT_PORT=28083 KAFKA_PORT=29094
 DC=(docker compose -p hqs-ingest -f test.compose.yaml)
 trap '"${DC[@]}" down -v >/dev/null 2>&1' EXIT
 "${DC[@]}" up -d   # no --wait: it treats the finished one-shot containers (topics, tables) as failures
@@ -13,24 +15,21 @@ sql() { "${DC[@]}" exec -T trino trino --output-format=CSV_UNQUOTED --execute "$
 
 # 1. the connector and its tasks are running (wait up to 5 min for the whole stack)
 for i in $(seq 1 60); do
-  STATE=$(curl -s localhost:8083/connectors/iceberg-raw/status || true)
+  STATE=$(curl -s localhost:28083/connectors/iceberg-raw/status || true)
   echo "$STATE" | grep -q '"state":"RUNNING"' && break
   sleep 5
 done
 echo "$STATE" | grep -q '"state":"FAILED"' && fail "connector or task FAILED: $STATE"
 echo "$STATE" | grep -q '"state":"RUNNING"' || fail "connector not running: $STATE"
 
-# 2. replay generated events into the topic, keyed by user_id (same user -> same partition -> same order)
-python3 ../../generator/generate.py --users 5 --days 3 --out - > /tmp/hqs-events.ndjson 2>/dev/null
-EXPECTED=$(python3 - <<'PY'
-import json, collections
-c = collections.Counter(json.loads(l)["metric"] for l in open("/tmp/hqs-events.ndjson"))
-print(" ".join(f"{k}={v}" for k, v in sorted(c.items())))
-PY
-)
-sed -E 's/.*"user_id": ?"([^"]*)".*/\1\t&/' /tmp/hqs-events.ndjson | "${DC[@]}" exec -T kafka \
-  /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic health-events \
-  --property parse.key=true >/dev/null
+# 2. the replay service sends the generated events to the topic (once), keyed by user_id; it reports what it sent
+for _ in $(seq 1 60); do
+  [ "$("${DC[@]}" ps -a replay --format '{{.State}}')" = exited ] && break
+  sleep 5
+done
+[ "$("${DC[@]}" ps -a replay --format '{{.ExitCode}}')" = 0 ] || fail "replay did not finish cleanly: $("${DC[@]}" logs replay 2>&1 | tail -3)"
+EXPECTED=$("${DC[@]}" logs replay 2>/dev/null | sed -n 's/.*REPLAY_DONE //p' | tail -1)
+[ -n "$EXPECTED" ] || fail "replay reported no counts"
 
 # 3. wait for the sink to commit (up to 3 min), then compare counts per table with what was sent
 for i in $(seq 1 36); do
@@ -54,5 +53,10 @@ for m in heart_rate sleep_stage steps workout; do
   [ "$(sql "SELECT count(*) FROM lakehouse.raw.$m WHERE metric <> '$m'")" = 0 ] || fail "raw.$m has events of another metric"
 done
 [ "$(sql "SELECT count(*) FROM lakehouse.raw.workout WHERE attrs.type IS NULL")" = 0 ] || fail "workout attrs not populated"
+
+# 5. replay runs once per data volume: a second run skips, and nothing is sent twice
+AGAIN=$("${DC[@]}" run --rm replay 2>&1)
+echo "$AGAIN" | grep -q "skipping" || fail "second replay did not skip: $AGAIN"
+echo "$AGAIN" | grep -q "REPLAY_DONE $EXPECTED" || fail "second replay reported other counts"
 
 echo "ok: generator -> kafka -> iceberg sink -> raw tables, counts match ($EXPECTED)"

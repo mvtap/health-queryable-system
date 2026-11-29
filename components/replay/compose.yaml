@@ -1,0 +1,26 @@
+# Replays generated events into Kafka once, after the topic and the sink exist.
+# State lives in the replay-state volume: `docker compose down -v` wipes it together with the data, so they stay in step.
+# ponytail: a one-shot backfill, not a live stream; the sink commits every COMMIT_INTERVAL_MS regardless.
+services:
+  replay:
+    build:
+      context: ../..
+      dockerfile: components/replay/Dockerfile
+    image: hqs-replay:0.1.0
+    depends_on:
+      kafka-topics:
+        condition: service_completed_successfully
+      connect-setup:
+        condition: service_healthy
+    environment:
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-health-events}
+      GEN_USERS: ${GEN_USERS:-20}
+      GEN_DAYS: ${GEN_DAYS:-14}
+      GEN_START: ${GEN_START:-2026-10-01}
+      GEN_SEED: ${GEN_SEED:-42}
+    volumes:
+      - replay-state:/state
+    restart: "no"
+
+volumes:
+  replay-state:
