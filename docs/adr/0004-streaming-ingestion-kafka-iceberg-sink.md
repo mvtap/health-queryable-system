@@ -61,7 +61,7 @@ Found while building and testing:
 - **Commits are visible after at most one interval** (60 s here), inside the 5-minute limit. Data newer than the last commit is not queryable yet.
 - **Exactly-once** is documented by the connector; we tested the happy path only, not crashes in the middle of a commit.
 - **Footprint:** Kafka and Connect add two JVM services plus the build; the heaviest part of the stack so far.
-- The replay used by the test (a pipe from the generator into the console producer, keyed with `user_id`) is test tooling, not a product component. A replay service in the root compose is still to be written.
+- **Replay.** A `replay` service (Python and the Confluent Kafka client, Apache-2.0) runs the generator and produces each event keyed by `user_id`, once per data volume (a marker in a volume), after the topic and the sink exist. It is a one-shot backfill, not a live stream. Measured on a fresh stack with the defaults (about 91,000 events): all events in the raw tables about two minutes after `docker compose up`, with all services using roughly 3 GB of memory.
 - PLAINTEXT, no authentication, one broker, replication factor 1: demo settings, marked with `ponytail:` comments in the compose files.
 
 ## Dissent

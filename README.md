@@ -38,21 +38,23 @@ Deadline: 2026-11-30. Requirements: [docs/requirements.md](docs/requirements.md)
 
 ## Prerequisites
 
-Docker with Docker Compose v2. Nothing else: the generator, connector and engine run in containers.
+Docker with Docker Compose v2, and about 3.5 GB of free memory for the containers (measured: roughly 3 GB at rest with the default data set). Nothing else: the generator, connector and engine run in containers. The first start builds two images (the Iceberg connector takes a few minutes), later starts are quick.
 
 ## Run
 
 ```bash
-scripts/demo.sh                 # start everything, send generated events, report when they are in the raw tables
-scripts/demo.sh --users 100 --days 31   # a bigger data set
-scripts/demo.sh --fresh         # same, after wiping all data first
+docker compose up
 ```
 
-It prints progress and ends with `DONE` once the Iceberg sink has landed every event (a minute or two, since the
-sink commits every 60 s). The stack stays up. Query it with the Trino CLI
-(`docker compose exec trino trino`, then `SHOW TABLES FROM lakehouse.raw`) or any SQL client
-(`jdbc:trino://localhost:8080/lakehouse?SSL=false`, any user, no password). `docker compose down` stops it;
-`docker compose down -v` also deletes the data. Each component also has its own `test.sh` under `components/`.
+This starts everything, and a replay service generates the events and sends them to Kafka by itself (20 users, 14 days by default, once per data volume). The Iceberg sink lands them in the raw tables within a couple of minutes (it commits every 60 s). The endpoint is on http://localhost:8000 (docs at `/docs`).
+
+```bash
+scripts/demo.sh                          # same, but waits and reports when every event is in the raw tables
+scripts/demo.sh --users 100 --days 31    # a bigger data set (on a fresh volume)
+scripts/demo.sh --fresh                  # wipe all data first
+```
+
+Query the data with the Trino CLI (`docker compose exec trino trino`, then `SHOW TABLES FROM lakehouse.raw`) or any SQL client (`jdbc:trino://localhost:8080/lakehouse?SSL=false`, any user, no password). `docker compose down` stops it; `docker compose down -v` also deletes the data and lets the replay run again. Host ports can be changed in `.env` (see `.env.example`). Each component also has its own `test.sh` under `components/`.
 
 ## Query endpoint
 
