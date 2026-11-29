@@ -61,7 +61,23 @@ for _ in $(seq 1 120); do
 done
 [ "$NOW" = "$EXPECTED" ] || fail "sink did not finish in time. In tables: $NOW. Expected: $EXPECTED. See: docker compose logs connect"
 
-say "DONE: the sink has landed all $TOTAL events. Raw tables: $NOW"
+# curated + quarantine (Flink) hold one row per distinct event between them: wait until they caught up with raw
+curated() { local q="" m; for m in $METRICS; do q="$q${q:+ UNION ALL }SELECT '$m', (SELECT count(*) FROM lakehouse.curated.$m) + (SELECT count(*) FROM lakehouse.quarantine.$m)"; done
+  docker compose exec -T trino trino --output-format=CSV_UNQUOTED --execute "$q" 2>/dev/null | sort | sed 's/,/=/' | tr '\n' ' ' | sed 's/ $//'; }
+distinct_raw() { local q="" m; for m in $METRICS; do q="$q${q:+ UNION ALL }SELECT '$m', count(DISTINCT event_id) FROM lakehouse.raw.$m"; done
+  docker compose exec -T trino trino --output-format=CSV_UNQUOTED --execute "$q" 2>/dev/null | sort | sed 's/,/=/' | tr '\n' ' ' | sed 's/ $//'; }
+say "raw has all events. waiting for curated and quarantine (Flink commits every ${CURATE_COMMIT_INTERVAL:-60s})"
+WANT=$(distinct_raw)
+for _ in $(seq 1 120); do
+  CUR=$(curated)
+  [ "$CUR" = "$WANT" ] && break
+  say "curated: ${CUR:-not ready}  (expecting: $WANT)"
+  sleep 10
+done
+[ "$CUR" = "$WANT" ] || fail "curated layer did not catch up. Curated: $CUR. Expected: $WANT. See: docker compose logs flink-curate flink-taskmanager"
+
+Q=$(docker compose exec -T trino trino --output-format=CSV_UNQUOTED --execute "SELECT count(*) FROM (SELECT 1 FROM lakehouse.quarantine.heart_rate UNION ALL SELECT 1 FROM lakehouse.quarantine.steps UNION ALL SELECT 1 FROM lakehouse.quarantine.sleep_stage UNION ALL SELECT 1 FROM lakehouse.quarantine.workout)" 2>/dev/null | tail -1)
+say "DONE: all $TOTAL events are in raw ($NOW). Curated and quarantine hold one row per distinct event ($CUR; $Q in quarantine)"
 echo "Endpoint:    curl -s -X POST localhost:8000/query -H 'Content-Type: application/json' \\"
 echo "               -d '{\"metric\":\"heart_rate\",\"agg\":\"avg\",\"group_by\":[\"day\"],\"from\":\"2026-10-01\",\"to\":\"2026-10-03\"}'   (docs: localhost:8000/docs)"
 echo "Query them:  docker compose exec trino trino   (SHOW TABLES FROM lakehouse.raw)"
