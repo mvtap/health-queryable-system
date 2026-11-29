@@ -53,6 +53,11 @@ services:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-hqs-access-key}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-hqs-secret-key}
       polaris.realm-context.realms: POLARIS
+      # Concurrent commits (the Kafka sink and Flink write at the same time) can fail a serializable transaction; Polaris
+      # retries those, but by default not at all (max 1 attempt), and the client then gets a 500 and the sink task dies.
+      POLARIS_PERSISTENCE_RELATIONAL_JDBC_MAX_RETRIES: "10"
+      POLARIS_PERSISTENCE_RELATIONAL_JDBC_MAX_DURATION_IN_MS: "15000"
+      POLARIS_PERSISTENCE_RELATIONAL_JDBC_INITIAL_DELAY_IN_MS: "100"
       quarkus.otel.sdk.disabled: "true"
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8182/q/health"]

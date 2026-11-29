@@ -31,4 +31,11 @@ CODE=$(curl -s -o /tmp/out -w '%{http_code}' -X PUT "$CONNECT/connectors/iceberg
 }")
 case "$CODE" in 200 | 201) echo "sink registered ($CODE)" ;; *) echo "register failed ($CODE)" >&2; cat /tmp/out >&2; exit 1 ;; esac
 touch /tmp/sink-registered
-exec tail -f /dev/null
+# A sink task that hits an unrecoverable error stays FAILED for good; restart it (it resumes from the committed offsets).
+while true; do
+  sleep 20
+  if curl -s "$CONNECT/connectors/iceberg-raw/status" | grep -q '"state":"FAILED"'; then
+    echo "sink task failed, restarting it"
+    curl -s -X POST "$CONNECT/connectors/iceberg-raw/restart?includeTasks=true&onlyFailed=true" >/dev/null || true
+  fi
+done
