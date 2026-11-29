@@ -1,4 +1,4 @@
-# Query endpoint (FastAPI) on top of Trino. Needs Trino: boot it through test.sh or the root compose.
+# Query endpoint (FastAPI) on top of Trino. Needs Trino and the tables (schema-init): boot it through test.sh or the root compose.
 # ponytail: no authentication and no user scoping yet (FR-E7); the governance work puts them in front.
 services:
   api:
@@ -7,6 +7,8 @@ services:
     depends_on:
       trino:
         condition: service_healthy
+      schema-init:
+        condition: service_completed_successfully
     ports:
       - "${API_PORT:-8000}:8000" # POST /query, docs at /docs
     environment:

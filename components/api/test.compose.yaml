@@ -1,6 +1,7 @@
-# Used by test.sh only: the endpoint plus Trino, Polaris and the object store (no Kafka: the test inserts known rows).
+# Used by test.sh only: the endpoint plus Trino, Polaris, the object store and the tables (no Kafka: the test inserts known rows).
 include:
   - ../seaweedfs/compose.yaml
   - ../polaris/compose.yaml
   - ../trino/compose.yaml
+  - ../schema/compose.yaml
   - compose.yaml

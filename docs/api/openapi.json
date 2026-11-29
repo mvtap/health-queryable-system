@@ -74,6 +74,7 @@
         "type": "object"
       },
       "Query": {
+        "additionalProperties": false,
         "properties": {
           "agg": {
             "default": "avg",
@@ -107,13 +108,14 @@
             "title": "From"
           },
           "group_by": {
-            "description": "Up to two of `user`, `day`, `week`, `month`. Empty gives one row for everything selected.",
+            "description": "Up to two of `user`, `day`, `week`, `month`, `reason` (one row per rule that fired, from `dq_flags`; most useful with layer `quarantine`). Empty gives one row for everything selected.",
             "items": {
               "enum": [
                 "user",
                 "day",
                 "week",
-                "month"
+                "month",
+                "reason"
               ],
               "type": "string"
             },
@@ -121,11 +123,16 @@
             "title": "Group By",
             "type": "array"
           },
-          "include_suspect": {
-            "default": false,
-            "description": "Also use readings flagged `suspect` and impossible heart rates. Off by default.",
-            "title": "Include Suspect",
-            "type": "boolean"
+          "layer": {
+            "default": "curated",
+            "description": "Where to read: `curated` (valid readings, errors that follow from the row corrected), `quarantine` (the readings no rule could fix, values as received) or `all` of them.",
+            "enum": [
+              "curated",
+              "quarantine",
+              "all"
+            ],
+            "title": "Layer",
+            "type": "string"
           },
           "limit": {
             "default": 100,
@@ -358,7 +365,7 @@
     }
   },
   "info": {
-    "description": "\nQuery synthetic wearable health data (heart rate, steps, sleep stages, workouts) with structured filters.\n\n**Rules applied for you** (one place, same for every caller):\n- A re-sent event counts **once** (the first copy is kept).\n- Readings flagged `suspect`, and impossible heart rates (outside 30-220 bpm), are **left out**, unless `include_suspect` is true.\n- Days, weeks and months are the user's **local** ones: event time plus the offset the device reported. `from` and `to` are local days, both inclusive.\n- A week starts on Monday.\n\nThe response always says what was used: the unit, how many readings, the first and last reading, the rules applied and the SQL that ran.\nThe endpoint is read-only, answers within a time limit and returns at most `limit` rows (`truncated` tells you when more existed).\nThe data is synthetic: no real people.\n",
+    "description": "\nQuery synthetic wearable health data (heart rate, steps, sleep stages, workouts) with structured filters.\n\n**Rules applied for you** (one place, same for every caller):\n- The data comes from the **curated** layer: a re-sent event counts **once** (the first copy is kept), and it holds only readings that passed the quality rules of the data contract. Errors that follow from the row itself are **corrected** (a duration that does not match the start and end, a swapped peak and average heart rate); the response's SQL shows the corrected columns.\n- Readings the device flagged `suspect`, and readings no rule could fix (an impossible heart rate, an event that ends before it starts), are in **quarantine** and left out. Choose the layer with `layer`: `curated` (default), `quarantine` (only the rejected ones, with their reasons: group by `reason`) or `all`. The raw layer is not offered here: it is as received, for engineers, through the query engine.\n- Days, weeks and months are the user's **local** ones: event time plus the offset the device reported. `from` and `to` are local days, both inclusive.\n- A week starts on Monday.\n\nThe response always says what was used: the unit, how many readings, the first and last reading, the rules applied and the SQL that ran.\nThe endpoint is read-only, answers within a time limit and returns at most `limit` rows (`truncated` tells you when more existed).\nThe data is synthetic: no real people.\n",
     "title": "Health data query endpoint",
     "version": "0.1.0"
   },

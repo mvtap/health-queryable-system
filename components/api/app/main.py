@@ -8,7 +8,7 @@ import trino
 from fastapi import Body, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .sql import AGGS, GROUPS, UNITS, build
 
@@ -20,8 +20,8 @@ DESCRIPTION = """
 Query synthetic wearable health data (heart rate, steps, sleep stages, workouts) with structured filters.
 
 **Rules applied for you** (one place, same for every caller):
-- A re-sent event counts **once** (the first copy is kept).
-- Readings flagged `suspect`, and impossible heart rates (outside 30-220 bpm), are **left out**, unless `include_suspect` is true.
+- The data comes from the **curated** layer: a re-sent event counts **once** (the first copy is kept), and it holds only readings that passed the quality rules of the data contract. Errors that follow from the row itself are **corrected** (a duration that does not match the start and end, a swapped peak and average heart rate); the response's SQL shows the corrected columns.
+- Readings the device flagged `suspect`, and readings no rule could fix (an impossible heart rate, an event that ends before it starts), are in **quarantine** and left out. Choose the layer with `layer`: `curated` (default), `quarantine` (only the rejected ones, with their reasons: group by `reason`) or `all`. The raw layer is not offered here: it is as received, for engineers, through the query engine.
 - Days, weeks and months are the user's **local** ones: event time plus the offset the device reported. `from` and `to` are local days, both inclusive.
 - A week starts on Monday.
 
@@ -33,6 +33,8 @@ app = FastAPI(title="Health data query endpoint", version="0.1.0", description=D
 
 
 class Query(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a misspelt or retired field is an error, not silently ignored
+
     metric: Literal["heart_rate", "steps", "sleep_stage", "workout"] = Field(
         description="What to measure. `heart_rate` is in bpm, `steps` counts steps per 5-minute chunk, `sleep_stage` and "
                     "`workout` are durations in seconds.")
@@ -40,7 +42,7 @@ class Query(BaseModel):
         default="avg", description="How to combine the readings. `p50` and `p95` are (approximate) percentiles.")
     group_by: list[Literal[tuple(GROUPS)]] = Field(  # type: ignore[valid-type]
         default_factory=list, max_length=2,
-        description="Up to two of `user`, `day`, `week`, `month`. Empty gives one row for everything selected.")
+        description="Up to two of `user`, `day`, `week`, `month`, `reason` (one row per rule that fired, from `dq_flags`; most useful with layer `quarantine`). Empty gives one row for everything selected.")
     users: list[str] | None = Field(default=None, max_length=1000, examples=[["u0001", "u0002"]],
                                     description="Only these users (pseudonymous ids like `u0042`). Omit for all users.")
     from_: date | None = Field(default=None, alias="from", examples=["2026-10-01"],
@@ -51,8 +53,9 @@ class Query(BaseModel):
         default=None, description="Only this kind of workout. Only for metric `workout`.")
     sleep_stage: Literal["awake", "light", "deep", "rem"] | None = Field(
         default=None, description="Only this sleep stage. Only for metric `sleep_stage`.")
-    include_suspect: bool = Field(
-        default=False, description="Also use readings flagged `suspect` and impossible heart rates. Off by default.")
+    layer: Literal["curated", "quarantine", "all"] = Field(
+        default="curated", description="Where to read: `curated` (valid readings, errors that follow from the row corrected), "
+                                       "`quarantine` (the readings no rule could fix, values as received) or `all` of them.")
     order_by: Literal["group", "value"] = Field(
         default="group", description="Sort by the grouping columns, or by the computed value (for top-N).")
     order: Literal["asc", "desc"] = Field(default="asc", description="Sort direction.")
@@ -124,7 +127,7 @@ ERRORS = {422: {"description": "Invalid request (unknown value, `from` after `to
 
 def connect():
     return trino.dbapi.connect(host=os.getenv("TRINO_HOST", "trino"), port=8080, user="api", catalog="lakehouse",
-                               schema="raw", timezone="UTC", session_properties={"query_max_run_time": f"{TIMEOUT_S}s"})
+                               schema="curated", timezone="UTC", session_properties={"query_max_run_time": f"{TIMEOUT_S}s"})
 
 
 @app.get("/health", summary="Is the service up", tags=["service"])
