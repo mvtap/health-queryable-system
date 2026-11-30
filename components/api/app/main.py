@@ -1,20 +1,27 @@
 """Query endpoint (Bonus 1, ADR 0003): structured filters in, JSON rows out. Read-only: it only ever builds SELECTs."""
 import logging
 import os
+import threading
+import uuid
+from contextlib import closing
 from datetime import date
 from typing import Annotated, Any, Literal
 
+import requests
 import trino
 from fastapi import Body, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from .sql import AGGS, GROUPS, UNITS, build
 
 log = logging.getLogger("uvicorn.error")
 TIMEOUT_S = int(os.getenv("QUERY_TIMEOUT_S", "20"))
 MAX_ROWS = int(os.getenv("MAX_ROWS", "1000"))
+MAX_CONCURRENT = int(os.getenv("MAX_CONCURRENT_QUERIES", "8"))
+slots = threading.BoundedSemaphore(MAX_CONCURRENT)  # queries in flight; beyond that the caller gets 429
+MIN_DAY, MAX_DAY = date(1970, 1, 1), date(2100, 1, 1)
 
 DESCRIPTION = """
 Query synthetic wearable health data (heart rate, steps, sleep stages, workouts) with structured filters.
@@ -43,12 +50,14 @@ class Query(BaseModel):
     group_by: list[Literal[tuple(GROUPS)]] = Field(  # type: ignore[valid-type]
         default_factory=list, max_length=2,
         description="Up to two of `user`, `day`, `week`, `month`, `reason` (one row per rule that fired, from `dq_flags`; most useful with layer `quarantine`). Empty gives one row for everything selected.")
-    users: list[str] | None = Field(default=None, max_length=1000, examples=[["u0001", "u0002"]],
-                                    description="Only these users (pseudonymous ids like `u0042`). Omit for all users.")
-    from_: date | None = Field(default=None, alias="from", examples=["2026-10-01"],
-                               description="First local day, inclusive. Omit for no lower bound.")
-    to: date | None = Field(default=None, examples=["2026-10-31"],
-                            description="Last local day, inclusive. Omit for no upper bound.")
+    users: list[Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,32}$")]] | None = Field(
+        default=None, min_length=1, max_length=1000, examples=[["u0001", "u0002"]],
+        description="Only these users (pseudonymous ids like `u0042`; letters, digits, `_` and `-`, up to 32 characters). "
+                    "At least one; omit for all users.")
+    from_: date | None = Field(default=None, alias="from", ge=MIN_DAY, le=MAX_DAY, examples=["2026-10-01"],
+                               description="First local day, inclusive, from 1970-01-01 to 2100-01-01. Omit for no lower bound.")
+    to: date | None = Field(default=None, ge=MIN_DAY, le=MAX_DAY, examples=["2026-10-31"],
+                            description="Last local day, inclusive, from 1970-01-01 to 2100-01-01. Omit for no upper bound.")
     workout_type: Literal["walk", "run", "cycle", "strength", "hiit"] | None = Field(
         default=None, description="Only this kind of workout. Only for metric `workout`.")
     sleep_stage: Literal["awake", "light", "deep", "rem"] | None = Field(
@@ -105,7 +114,7 @@ class QueryResponse(BaseModel):
 
 
 class Error(BaseModel):
-    error: str = Field(description="Short code: `timeout`, `no_data_store`, `query_failed`, `unavailable`, `internal`.")
+    error: str = Field(description="Short code: `timeout`, `busy`, `no_data_store`, `query_failed`, `unavailable`, `internal`.")
     detail: str
 
 
@@ -119,8 +128,9 @@ EXAMPLES = {
     "workouts": {"summary": "Number of runs per month",
                  "value": {"metric": "workout", "workout_type": "run", "agg": "count", "group_by": ["month"]}},
 }
-ERRORS = {422: {"description": "Invalid request (unknown value, `from` after `to`, a filter that does not fit the metric)."},
-          502: {"model": Error, "description": "The data store rejected the query."},
+ERRORS = {422: {"description": "Invalid request (unknown value, `from` after `to`, a date outside 1970-01-01 to 2100-01-01, an empty or malformed `users` list, a filter that does not fit the metric)."},
+          429: {"model": Error, "description": "Too many queries in flight; retry shortly."},
+          502: {"model": Error, "description": "The data store rejected or failed the query."},
           503: {"model": Error, "description": "The data store is down, or the data tables do not exist yet."},
           504: {"model": Error, "description": "The query took longer than the time limit."}}
 
@@ -138,26 +148,35 @@ def health():
 @app.post("/query", response_model=QueryResponse, responses=ERRORS, tags=["query"],
           summary="Run a structured query over the health data")
 def query(q: Annotated[Query, Body(openapi_examples=EXAMPLES)]):
-    sql, coverage_sql, params, notes = build(q)
+    sql, params, notes = build(q)
+    rid = uuid.uuid4().hex[:8]  # logged with every failure and returned in X-Request-Id
+
+    def fail(status, error, detail):
+        return JSONResponse(status_code=status, content={"error": error, "detail": detail}, headers={"X-Request-Id": rid})
+
+    if not slots.acquire(blocking=False):
+        return fail(429, "busy", "too many queries in flight, retry shortly")
     try:
-        conn = connect()
-        cur = conn.cursor()
-        cur.execute(coverage_sql, params)
-        n, first, last = cur.fetchone()
-        cur.execute(sql, params)
-        rows = cur.fetchall()
-    except trino.exceptions.TrinoUserError as e:
+        with closing(connect()) as conn, closing(conn.cursor()) as cur:  # closing the cursor also cancels a running query
+            cur.execute(sql, params)
+            rows = cur.fetchall()
+            names = [d[0] for d in cur.description][:-4]
+    except trino.exceptions.TrinoQueryError as e:  # Trino's message stays out of the response and the log
+        log.error("request %s: trino query failed: %s", rid, e.error_name)
         if e.error_name == "EXCEEDED_TIME_LIMIT":
-            return JSONResponse(status_code=504, content={"error": "timeout", "detail": f"query took longer than {TIMEOUT_S}s"})
+            return fail(504, "timeout", f"query took longer than {TIMEOUT_S}s")
         if e.error_name == "TABLE_NOT_FOUND":
-            return JSONResponse(status_code=503, content={"error": "no_data_store", "detail": "the data tables do not exist yet"})
-        log.error("trino rejected the query: %s | %s", e.error_name, e.message)  # details stay in the log, not the response
-        return JSONResponse(status_code=502, content={"error": "query_failed", "detail": "the data store rejected the query"})
-    except Exception:  # connection problems and the like: never leak internals
-        log.exception("data store unreachable or unexpected failure")
-        return JSONResponse(status_code=503, content={"error": "unavailable", "detail": "the data store is not reachable"})
+            return fail(503, "no_data_store", "the data tables do not exist yet")
+        return fail(502, "query_failed", "the data store failed the query")
+    except (requests.exceptions.RequestException, trino.exceptions.HttpError, trino.exceptions.TrinoConnectionError) as e:
+        log.error("request %s: data store unreachable: %s", rid, type(e).__name__)
+        return fail(503, "unavailable", "the data store is not reachable")
+    finally:
+        slots.release()
+    # the last four columns are the same on every row: present (null when no group had rows), then the coverage
+    _, n, first, last = rows[0][-4:]
+    rows = [r[:-4] for r in rows if r[-4] is not None]
     truncated = len(rows) > q.limit
-    names = [d[0] for d in cur.description]
     unit = "count" if q.agg == "count" else UNITS[q.metric]
     return jsonable_encoder({
         "status": "ok" if n else "no_data_in_range",  # "no readings in this range" is not the same as a result of zero
