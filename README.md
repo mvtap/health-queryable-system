@@ -68,10 +68,11 @@ flowchart LR
     REPLAY --> KAFKA[("Kafka topic<br/>health-events")]
     KAFKA --> SINK["Kafka Connect<br/>Iceberg sink"]
     KAFKA --> FLINK["Flink SQL job<br/>de-duplicate, correct, quarantine"]
-    subgraph LAKE["Iceberg tables on SeaweedFS - catalog: Polaris on Postgres"]
+    subgraph LAKE["Iceberg lakehouse: SeaweedFS + Polaris"]
         RAW[("raw<br/>as received")]
         CUR[("curated<br/>valid, corrected, flagged")]
         QUA[("quarantine<br/>no rule can fix")]
+        POL["Polaris<br/>REST catalog + Postgres"]
     end
     SINK --> RAW
     FLINK --> CUR
@@ -79,6 +80,7 @@ flowchart LR
     RAW --> TRINO["Trino"]
     CUR --> TRINO
     QUA --> TRINO
+    POL -. "catalog" .-> TRINO
     TRINO --> API["FastAPI endpoint<br/>filters + governed metrics"]
     API --> MCP["MCP server<br/>a model picks a metric, no SQL"]
     CONTRACT -. "generates table definitions" .-> LAKE

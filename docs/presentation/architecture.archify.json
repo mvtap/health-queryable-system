@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/mvtap/health-queryable-system",
       "provider": "github",
-      "revision": "83272d23f3718d45e30fe9eab50dce13ee7ef4be"
+      "revision": "42535f33b9c741ff6c7299c00a762d8e63de51c7"
     },
     "views": [
       {
@@ -248,7 +248,7 @@
       "sublabel": "SQL engine",
       "pos": [
         840,
-        180
+        210
       ],
       "size": [
         140,
@@ -268,8 +268,8 @@
       "label": "Polaris",
       "sublabel": "REST catalog + Postgres",
       "pos": [
-        840,
-        340
+        640,
+        410
       ],
       "size": [
         140,
@@ -291,7 +291,7 @@
       "tag": "semantic layer",
       "pos": [
         1040,
-        180
+        210
       ],
       "size": [
         140,
@@ -322,7 +322,7 @@
       "sublabel": "4 tools, no SQL",
       "pos": [
         1040,
-        340
+        370
       ],
       "size": [
         140,
@@ -348,7 +348,7 @@
       "sublabel": "curl, Swagger /docs",
       "pos": [
         1240,
-        180
+        210
       ],
       "size": [
         140,
@@ -369,7 +369,7 @@
       "sublabel": "any model with tools",
       "pos": [
         1240,
-        340
+        370
       ],
       "size": [
         140,
@@ -387,11 +387,12 @@
   "boundaries": [
     {
       "kind": "region",
-      "label": "Iceberg tables on SeaweedFS (S3)",
+      "label": "Iceberg lakehouse: SeaweedFS + Polaris",
       "wraps": [
         "raw",
         "curated",
-        "quarantine"
+        "quarantine",
+        "polaris"
       ]
     }
   ],
@@ -437,55 +438,70 @@
       "id": "contract-to-flink",
       "from": "contract",
       "to": "flink",
-      "label": "generates",
+      "label": "generates the job",
       "variant": "dashed"
     },
     {
-      "id": "trino-to-raw",
-      "from": "trino",
-      "to": "raw"
-    },
-    {
-      "id": "trino-to-curated",
-      "from": "trino",
-      "to": "curated"
-    },
-    {
-      "id": "trino-to-quarantine",
-      "from": "trino",
-      "to": "quarantine"
-    },
-    {
-      "id": "trino-to-polaris",
-      "from": "trino",
+      "id": "contract-to-lake",
+      "from": "contract",
       "to": "polaris",
-      "label": "catalog",
+      "label": "generates table definitions",
       "variant": "dashed"
     },
     {
-      "id": "api-to-trino",
-      "from": "api",
+      "id": "raw-to-trino",
+      "from": "raw",
       "to": "trino",
-      "label": "SQL",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "curated-to-trino",
+      "from": "curated",
+      "to": "trino",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "quarantine-to-trino",
+      "from": "quarantine",
+      "to": "trino",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "polaris-to-trino",
+      "from": "polaris",
+      "to": "trino",
+      "label": "catalog",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "bottom"
+    },
+    {
+      "id": "trino-to-api",
+      "from": "trino",
+      "to": "api",
+      "label": "rows",
       "variant": "emphasis"
     },
     {
-      "id": "mcp-to-api",
-      "from": "mcp",
-      "to": "api",
-      "label": "HTTP"
-    },
-    {
-      "id": "curl-to-api",
-      "from": "curl",
-      "to": "api",
-      "label": "HTTP"
-    },
-    {
-      "id": "mcpclient-to-mcp",
-      "from": "mcpclient",
+      "id": "api-to-mcp",
+      "from": "api",
       "to": "mcp",
-      "label": "MCP",
+      "label": "JSON"
+    },
+    {
+      "id": "api-to-curl",
+      "from": "api",
+      "to": "curl",
+      "label": "JSON"
+    },
+    {
+      "id": "mcp-to-client",
+      "from": "mcp",
+      "to": "mcpclient",
+      "label": "tools",
       "variant": "emphasis"
     }
   ],
@@ -503,8 +519,8 @@
       "dot": "emerald",
       "title": "Reading the arrows",
       "items": [
-        "An arrow points from the caller to what it calls",
-        "Data flows left to right, questions right to left",
+        "Arrows follow the data, left to right, as in the README diagram",
+        "A question travels the other way: client, MCP server, endpoint, Trino",
         "The model never writes SQL: it picks a metric and filters"
       ]
     },
