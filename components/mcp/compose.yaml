@@ -1,0 +1,21 @@
+# MCP server over the governed metrics. Optional: it starts only with the profile (`docker compose --profile mcp up -d`),
+# so the default `docker compose up` is unchanged. Listens on 127.0.0.1 only; no authentication (loopback, read-only).
+services:
+  mcp:
+    profiles: ["mcp"]
+    build: .
+    image: hqs-mcp:0.1.0
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MCP_PORT:-8001}:8001" # streamable HTTP at /mcp
+    environment:
+      API_URL: http://api:8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8001), 2)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 3s
+    restart: unless-stopped

@@ -8,4 +8,5 @@ include:
   - components/ingest/compose.yaml
   - components/flink/compose.yaml
   - components/api/compose.yaml
+  - components/mcp/compose.yaml
   - components/replay/compose.yaml
