@@ -124,7 +124,7 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--m
         <li>Durable de-duplication state and a dead-letter queue</li>
         <li>Metrics, structured logs and alerts</li>
       </ul>
-      <p class="hint">Every limit is written down in the <a href="../../README.md#known-limits">README</a>.</p>
+      <p class="hint">Every limit is written down in the <a href="https://github.com/mvtap/health-queryable-system/blob/main/README.md#known-limits">README</a>.</p>
     </div>
   </div>
 
@@ -135,7 +135,7 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--m
 
 <section role="tabpanel" id="p-requirements" data-title="Requirements">
   <h2>Requirements and status</h2>
-  <p class="lead">How the functional requirements ended up. <strong>Done</strong> means built and tested, <strong>partial</strong> built with the limit stated, <strong>not built</strong> left out. Source: <a href="../requirements.md">docs/requirements.md</a>.</p>
+  <p class="lead">How the functional requirements ended up. <strong>Done</strong> means built and tested, <strong>partial</strong> built with the limit stated, <strong>not built</strong> left out. Source: <a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/requirements.md">docs/requirements.md</a>.</p>
   <div class="filter" id="req-filter">
     <button type="button" data-f="all" aria-pressed="true">All</button>
     <button type="button" data-f="done" aria-pressed="false">Done</button>
@@ -145,7 +145,7 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--m
   <div class="table-wrap"><table id="req-table">
     <thead><tr><th>Requirement</th><th>Status</th><th>Note</th></tr></thead>
     <tbody>
-      <tr data-s="partial"><td>FR-N1 plain-language question, sentence answer plus SQL and rows</td><td><span class="badge b-partial">partial</span></td><td>No text route in the system. An MCP client's model asks the governed metrics and writes the sentence; the tool answer carries the SQL and rows (<a href="../adr/0009-semantic-layer-and-mcp.md">ADR 0009</a>).</td></tr>
+      <tr data-s="partial"><td>FR-N1 plain-language question, sentence answer plus SQL and rows</td><td><span class="badge b-partial">partial</span></td><td>No text route in the system. An MCP client's model asks the governed metrics and writes the sentence; the tool answer carries the SQL and rows (<a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0009-semantic-layer-and-mcp.md">ADR 0009</a>).</td></tr>
       <tr data-s="partial"><td>FR-N2, FR-N5 units, range, counts, sparse data</td><td><span class="badge b-partial">partial</span></td><td>Every metric answer states unit, day range, values behind it and rules, and <code>no_data_in_range</code> for no data. The "as of" anchor for relative dates is chosen by the client.</td></tr>
       <tr data-s="none"><td>FR-N6 to N12 refusals, clarification, determinism, logging, evaluation set</td><td><span class="badge b-none">not built</span></td><td>They depend on the client's model; nothing here enforces or tests them.</td></tr>
       <tr data-s="done"><td>FR-N3, FR-N4, FR-N13</td><td><span class="badge b-done">done</span></td><td>The model never writes SQL, only picks a metric and filters; the endpoint works without any model; the model is bounded to the metrics.</td></tr>
@@ -180,16 +180,16 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--m
   <div class="table-wrap"><table>
     <thead><tr><th>Component</th><th>What it does</th><th>Image</th><th>Port</th><th>Decision</th></tr></thead>
     <tbody>
-      <tr><td><strong>replay</strong> + generator</td><td>Generates the seeded events and sends each one to Kafka keyed by <code>user_id</code>, once per data volume. <code>scripts/device.sh</code> runs it again for a new device, one event at a time.</td><td><code>hqs-replay</code></td><td class="nowrap">-</td><td><a href="../adr/0006-synthetic-data-volume-and-realism.md">0006</a></td></tr>
-      <tr><td><strong>kafka</strong></td><td>Message queue (KRaft, one broker). Topic <code>health-events</code>, 3 partitions, key <code>user_id</code>.</td><td><code>apache/kafka:4.1.0</code></td><td class="nowrap">9094</td><td><a href="../adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td></tr>
-      <tr><td><strong>connect</strong></td><td>Kafka Connect with the Apache Iceberg sink: lands every message as received in the raw tables.</td><td><code>hqs-connect</code></td><td class="nowrap">8083</td><td><a href="../adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td></tr>
-      <tr><td><strong>flink</strong> (jobmanager, taskmanager, flink-curate)</td><td>Flink SQL job: keeps the first copy of each event, applies the contract's rules, writes curated and quarantine. <code>flink-curate</code> submits the job and re-submits it if none is running.</td><td><code>hqs-flink</code></td><td class="nowrap">8081</td><td><a href="../adr/0005-curated-layer-flink-contract-rules.md">0005</a></td></tr>
-      <tr><td><strong>seaweedfs</strong></td><td>Object store with an S3 interface; holds the Iceberg table files.</td><td><code>chrislusf/seaweedfs:4.55</code></td><td class="nowrap">8333</td><td><a href="../adr/0007-storage-layout.md">0007</a></td></tr>
-      <tr><td><strong>polaris</strong> + postgres</td><td>Iceberg REST catalog, with its state in Postgres, so the catalog survives a restart.</td><td><code>apache/polaris:1.9.0</code>, <code>postgres:17-alpine</code></td><td class="nowrap">8181</td><td><a href="../adr/0001-iceberg-catalog-polaris.md">0001</a></td></tr>
-      <tr><td><strong>trino</strong></td><td>SQL engine over the three layers.</td><td><code>trinodb/trino:484</code></td><td class="nowrap">8080</td><td><a href="../adr/0002-query-engine-trino.md">0002</a></td></tr>
-      <tr><td><strong>api</strong></td><td>FastAPI query endpoint: structured filters, the governed metrics, OpenAPI at <code>/docs</code>. Builds the SQL; the caller never sends SQL.</td><td><code>hqs-api</code></td><td class="nowrap">8000</td><td><a href="../adr/0003-query-endpoint-shape.md">0003</a>, <a href="../adr/0009-semantic-layer-and-mcp.md">0009</a></td></tr>
-      <tr><td><strong>mcp</strong></td><td>MCP server with four tools. It only calls the endpoint, so a model picks a metric and filters and never writes SQL.</td><td><code>hqs-mcp</code></td><td class="nowrap">8001</td><td><a href="../adr/0009-semantic-layer-and-mcp.md">0009</a></td></tr>
-      <tr><td>one-shot setup</td><td><code>kafka-topics</code> and <code>ingest-topics</code> create the topics; <code>polaris-bootstrap</code> and <code>polaris-setup</code> prepare the catalog and namespaces; <code>schema-init</code> creates the tables from the generated DDL; <code>connect-setup</code> registers the sink.</td><td>various</td><td class="nowrap">-</td><td><a href="../adr/0008-data-contract-odcs.md">0008</a></td></tr>
+      <tr><td><strong>replay</strong> + generator</td><td>Generates the seeded events and sends each one to Kafka keyed by <code>user_id</code>, once per data volume. <code>scripts/device.sh</code> runs it again for a new device, one event at a time.</td><td><code>hqs-replay</code></td><td class="nowrap">-</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0006-synthetic-data-volume-and-realism.md">0006</a></td></tr>
+      <tr><td><strong>kafka</strong></td><td>Message queue (KRaft, one broker). Topic <code>health-events</code>, 3 partitions, key <code>user_id</code>.</td><td><code>apache/kafka:4.1.0</code></td><td class="nowrap">9094</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td></tr>
+      <tr><td><strong>connect</strong></td><td>Kafka Connect with the Apache Iceberg sink: lands every message as received in the raw tables.</td><td><code>hqs-connect</code></td><td class="nowrap">8083</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td></tr>
+      <tr><td><strong>flink</strong> (jobmanager, taskmanager, flink-curate)</td><td>Flink SQL job: keeps the first copy of each event, applies the contract's rules, writes curated and quarantine. <code>flink-curate</code> submits the job and re-submits it if none is running.</td><td><code>hqs-flink</code></td><td class="nowrap">8081</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0005-curated-layer-flink-contract-rules.md">0005</a></td></tr>
+      <tr><td><strong>seaweedfs</strong></td><td>Object store with an S3 interface; holds the Iceberg table files.</td><td><code>chrislusf/seaweedfs:4.55</code></td><td class="nowrap">8333</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0007-storage-layout.md">0007</a></td></tr>
+      <tr><td><strong>polaris</strong> + postgres</td><td>Iceberg REST catalog, with its state in Postgres, so the catalog survives a restart.</td><td><code>apache/polaris:1.9.0</code>, <code>postgres:17-alpine</code></td><td class="nowrap">8181</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0001-iceberg-catalog-polaris.md">0001</a></td></tr>
+      <tr><td><strong>trino</strong></td><td>SQL engine over the three layers.</td><td><code>trinodb/trino:484</code></td><td class="nowrap">8080</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0002-query-engine-trino.md">0002</a></td></tr>
+      <tr><td><strong>api</strong></td><td>FastAPI query endpoint: structured filters, the governed metrics, OpenAPI at <code>/docs</code>. Builds the SQL; the caller never sends SQL.</td><td><code>hqs-api</code></td><td class="nowrap">8000</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0003-query-endpoint-shape.md">0003</a>, <a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0009-semantic-layer-and-mcp.md">0009</a></td></tr>
+      <tr><td><strong>mcp</strong></td><td>MCP server with four tools. It only calls the endpoint, so a model picks a metric and filters and never writes SQL.</td><td><code>hqs-mcp</code></td><td class="nowrap">8001</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0009-semantic-layer-and-mcp.md">0009</a></td></tr>
+      <tr><td>one-shot setup</td><td><code>kafka-topics</code> and <code>ingest-topics</code> create the topics; <code>polaris-bootstrap</code> and <code>polaris-setup</code> prepare the catalog and namespaces; <code>schema-init</code> creates the tables from the generated DDL; <code>connect-setup</code> registers the sink.</td><td>various</td><td class="nowrap">-</td><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0008-data-contract-odcs.md">0008</a></td></tr>
     </tbody>
   </table></div>
   <p class="hint">Images built by this project (endpoint, MCP, Flink, replay, Kafka Connect) are published for amd64 and arm64 on <code>ghcr.io/mvtap/hqs-*</code>; if one cannot be pulled, Compose builds it from the repository.</p>
@@ -197,7 +197,7 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--m
 
 <section role="tabpanel" id="p-quality" data-title="Data quality">
   <h2>Data layers and quality</h2>
-  <p class="lead">One contract, <a href="../../contracts/health_events.odcs.yaml">ODCS v3.2.0</a>, generates the table definitions and the Flink job. Each rule carries machine-readable cleaning metadata, and the contract test fails if a generated file is out of date. <a href="contract.html">Open the contract as a page</a>: fields, rules, classification and versions, one tab each.</p>
+  <p class="lead">One contract, <a href="https://github.com/mvtap/health-queryable-system/blob/main/contracts/health_events.odcs.yaml">ODCS v3.2.0</a>, generates the table definitions and the Flink job. Each rule carries machine-readable cleaning metadata, and the contract test fails if a generated file is out of date. <a href="contract.html">Open the contract as a page</a>: fields, rules, classification and versions, one tab each.</p>
 
   <h3>Three layers</h3>
   <div class="table-wrap"><table>
@@ -235,12 +235,12 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--m
     </tbody>
   </table></div>
   <p>In curated, 81 sleep and 9 workout durations were recomputed and 5 workouts had their heart-rate figures swapped back. Raw heart rate ranges from 0 to 255, curated from 30 to 220.</p>
-  <div class="note"><strong>Measure before trusting.</strong> A first <code>hr_spike</code> rule passed its tests, then flagged 1,707 of 47,902 readings on the generator's data, about 1,590 of them valid: heart rate really rises about 25 bpm every 30 s at the start of a workout. It stays in the contract as documentation, marked as not applied (<a href="../adr/0005-curated-layer-flink-contract-rules.md">ADR 0005</a>).</div>
+  <div class="note"><strong>Measure before trusting.</strong> A first <code>hr_spike</code> rule passed its tests, then flagged 1,707 of 47,902 readings on the generator's data, about 1,590 of them valid: heart rate really rises about 25 bpm every 30 s at the start of a workout. It stays in the contract as documentation, marked as not applied (<a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0005-curated-layer-flink-contract-rules.md">ADR 0005</a>).</div>
 </section>
 
 <section role="tabpanel" id="p-semantic" data-title="Semantic layer + MCP">
   <h2>Semantic layer and MCP server</h2>
-  <p class="lead">Questions such as "average resting heart rate" need definitions. They live in one file, <a href="../../components/api/app/metrics.yaml">metrics.yaml</a>, each as one value per user and local day (or night), computed from the curated layer. The endpoint serves them by name, and the MCP server lets a model ask them.</p>
+  <p class="lead">Questions such as "average resting heart rate" need definitions. They live in one file, <a href="https://github.com/mvtap/health-queryable-system/blob/main/components/api/app/metrics.yaml">metrics.yaml</a>, each as one value per user and local day (or night), computed from the curated layer. The endpoint serves them by name, and the MCP server lets a model ask them.</p>
 
   <h3>Governed metrics</h3>
   <div class="table-wrap"><table>
@@ -253,7 +253,7 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--m
       <tr><td><code>step_goal_day</code></td><td>count</td><td>1 if the day reached 8,000 steps, counted only on days with heart-rate data in at least 18 of 24 hours.</td></tr>
     </tbody>
   </table></div>
-  <p class="hint">The thresholds were measured on the generated data, not guessed: resting HR minimum 74 samples a day, wear time minimum 23 hours, and the disrupted-night rule flags 14.6% of nights, inside the generator's 10 to 15% target (<a href="../adr/0009-semantic-layer-and-mcp.md">ADR 0009</a>).</p>
+  <p class="hint">The thresholds were measured on the generated data, not guessed: resting HR minimum 74 samples a day, wear time minimum 23 hours, and the disrupted-night rule flags 14.6% of nights, inside the generator's 10 to 15% target (<a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0009-semantic-layer-and-mcp.md">ADR 0009</a>).</p>
 
   <h3>How a question flows</h3>
   <ol class="steps">
@@ -304,19 +304,19 @@ footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--m
 
 <section role="tabpanel" id="p-decisions" data-title="Decisions">
   <h2>Key decisions</h2>
-  <p class="lead">Each decision has an <a href="../adr/README.md">ADR</a> with the options compared, the strongest dissent, and what would change it.</p>
+  <p class="lead">Each decision has an <a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/README.md">ADR</a> with the options compared, the strongest dissent, and what would change it.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>ADR</th><th>Decision</th><th>Why, in one line</th></tr></thead>
     <tbody>
-      <tr><td><a href="../adr/0001-iceberg-catalog-polaris.md">0001</a></td><td>Apache Polaris (on Postgres) as the Iceberg catalog</td><td>one REST catalog many engines share; the in-memory metastore loses the catalog on restart</td></tr>
-      <tr><td><a href="../adr/0002-query-engine-trino.md">0002</a></td><td>Trino as the query engine</td><td>the standard SQL engine for an open lakehouse, and the point where access rules can later sit</td></tr>
-      <tr><td><a href="../adr/0003-query-endpoint-shape.md">0003</a></td><td>Structured filters as the main endpoint, FastAPI</td><td>the quality rules and the local-day logic stay in one place; no SQL from the client</td></tr>
-      <tr><td><a href="../adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td><td>Kafka and the Iceberg sink connector for ingestion</td><td>the same topic feeds raw now and curated beside it; the sink commits for us</td></tr>
-      <tr><td><a href="../adr/0005-curated-layer-flink-contract-rules.md">0005</a></td><td>Flink SQL builds curated and quarantine, rules generated from the contract</td><td>streaming end to end; the contract becomes the job</td></tr>
-      <tr><td><a href="../adr/0006-synthetic-data-volume-and-realism.md">0006</a></td><td>Generator volume, realism and imperfections</td><td>defensible defaults, spec-sized runs through flags</td></tr>
-      <tr><td><a href="../adr/0007-storage-layout.md">0007</a></td><td>Storage layout: Iceberg, partitioning, one bucket</td><td>raw by arrival, curated by event day</td></tr>
-      <tr><td><a href="../adr/0008-data-contract-odcs.md">0008</a></td><td>ODCS as the contract format</td><td>a standard that tooling and people already read</td></tr>
-      <tr><td><a href="../adr/0009-semantic-layer-and-mcp.md">0009</a></td><td>A semantic layer and an MCP server, not NL-to-SQL with a bundled model</td><td>the model picks a metric, never writes SQL; nothing heavy or paid to run</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0001-iceberg-catalog-polaris.md">0001</a></td><td>Apache Polaris (on Postgres) as the Iceberg catalog</td><td>one REST catalog many engines share; the in-memory metastore loses the catalog on restart</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0002-query-engine-trino.md">0002</a></td><td>Trino as the query engine</td><td>the standard SQL engine for an open lakehouse, and the point where access rules can later sit</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0003-query-endpoint-shape.md">0003</a></td><td>Structured filters as the main endpoint, FastAPI</td><td>the quality rules and the local-day logic stay in one place; no SQL from the client</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td><td>Kafka and the Iceberg sink connector for ingestion</td><td>the same topic feeds raw now and curated beside it; the sink commits for us</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0005-curated-layer-flink-contract-rules.md">0005</a></td><td>Flink SQL builds curated and quarantine, rules generated from the contract</td><td>streaming end to end; the contract becomes the job</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0006-synthetic-data-volume-and-realism.md">0006</a></td><td>Generator volume, realism and imperfections</td><td>defensible defaults, spec-sized runs through flags</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0007-storage-layout.md">0007</a></td><td>Storage layout: Iceberg, partitioning, one bucket</td><td>raw by arrival, curated by event day</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0008-data-contract-odcs.md">0008</a></td><td>ODCS as the contract format</td><td>a standard that tooling and people already read</td></tr>
+      <tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/0009-semantic-layer-and-mcp.md">0009</a></td><td>A semantic layer and an MCP server, not NL-to-SQL with a bundled model</td><td>the model picks a metric, never writes SQL; nothing heavy or paid to run</td></tr>
     </tbody>
   </table></div>
   <div class="note"><strong>The smallest variant.</strong> For about 91,000 events the stack is heavy. The smallest thing that meets the core is a script writing micro-batches to Iceberg with PyIceberg, plus one engine and one endpoint, in three or four containers. The larger stack stays because streaming ingestion and a contract-driven curated layer are what the project wants to show. The ADRs name the fallbacks and what would trigger them.</div>
@@ -412,12 +412,12 @@ claude mcp add --transport http health-metrics http://127.0.0.1:8001/mcp</code><
   </div>
   <p class="hint" style="margin-top:14px">In the repository:</p>
   <div class="links">
-    <a href="../../README.md"><strong>README</strong><span>run it, verify it, the decisions, the limits</span></a>
-    <a href="../adr/README.md"><strong>Decision records</strong><span>the nine ADRs, with options and objections</span></a>
+    <a href="https://github.com/mvtap/health-queryable-system/blob/main/README.md"><strong>README</strong><span>run it, verify it, the decisions, the limits</span></a>
+    <a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/adr/README.md"><strong>Decision records</strong><span>the nine ADRs, with options and objections</span></a>
     <a href="../api/openapi.json"><strong>API specification (file)</strong><span>the committed OpenAPI document</span></a>
-    <a href="../requirements.md"><strong>Requirements</strong><span>what was asked and how each ended up</span></a>
-    <a href="../../contracts/health_events.odcs.yaml"><strong>Data contract</strong><span>the ODCS file that drives the tables and the Flink job</span></a>
-    <a href="../../components/api/app/metrics.yaml"><strong>Governed metrics</strong><span>the five metrics and their thresholds</span></a>
+    <a href="https://github.com/mvtap/health-queryable-system/blob/main/docs/requirements.md"><strong>Requirements</strong><span>what was asked and how each ended up</span></a>
+    <a href="https://github.com/mvtap/health-queryable-system/blob/main/contracts/health_events.odcs.yaml"><strong>Data contract</strong><span>the ODCS file that drives the tables and the Flink job</span></a>
+    <a href="https://github.com/mvtap/health-queryable-system/blob/main/components/api/app/metrics.yaml"><strong>Governed metrics</strong><span>the five metrics and their thresholds</span></a>
     <a href="../smoke-output.txt"><strong>Smoke test output</strong><span>evidence of a full run from <code>docker compose up</code></span></a>
     <a href="https://github.com/mvtap/health-queryable-system" target="_blank" rel="noopener"><strong>GitHub repository</strong><span>the source and the CI runs</span></a>
   </div>

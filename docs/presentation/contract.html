@@ -131,7 +131,7 @@ td.pred { overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, SFMono-Regular
     <dt>event schema version</dt><dd>1: Value of the <code>schema_version</code> field in every event; equals the contract&#x27;s major version.</dd>
     <dt>tags</dt><dd><span class="chip">synthetic</span> <span class="chip">health</span> </dd></dl></div>
 </div>
-<p class="hint">Source: <a href="../../contracts/health_events.odcs.yaml">contracts/health_events.odcs.yaml</a>. Envelope fields are written once with YAML anchors and reused in all four objects.</p>
+<p class="hint">Source: <a href="https://github.com/mvtap/health-queryable-system/blob/main/contracts/health_events.odcs.yaml">contracts/health_events.odcs.yaml</a>. Envelope fields are written once with YAML anchors and reused in all four objects.</p>
 </section>
 <section role="tabpanel" id="p-fields" data-title="Fields">
 <h2>Fields</h2>
@@ -178,10 +178,10 @@ td.pred { overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, SFMono-Regular
 </section>
 <section role="tabpanel" id="p-generates" data-title="What it generates">
 <h2>What it generates</h2>
-<p class="lead">The columns and the cleaning rules are written once, in the contract. <a href="../../contracts/generate.py">contracts/generate.py</a> reads it and writes the files below; they are never edited by hand.</p>
+<p class="lead">The columns and the cleaning rules are written once, in the contract. <a href="https://github.com/mvtap/health-queryable-system/blob/main/contracts/generate.py">contracts/generate.py</a> reads it and writes the files below; they are never edited by hand.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>File</th><th>What it is</th><th>Size</th></tr></thead>
-  <tbody><tr><td><a href="../../components/schema/raw-tables.sql"><code>components/schema/raw-tables.sql</code></a></td><td>the raw table definitions (Trino DDL), with the classification as a comment on every column</td><td class="nowrap">63 lines</td></tr><tr><td><a href="../../components/schema/curated-tables.sql"><code>components/schema/curated-tables.sql</code></a></td><td>the curated and quarantine table definitions (Trino DDL), with the same comments</td><td class="nowrap">165 lines</td></tr><tr><td><a href="../../components/flink/curated-job.sql"><code>components/flink/curated-job.sql</code></a></td><td>the Flink SQL job: de-duplication, corrections and quarantine routing, as one statement set</td><td class="nowrap">225 lines</td></tr></tbody>
+  <tbody><tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/components/schema/raw-tables.sql"><code>components/schema/raw-tables.sql</code></a></td><td>the raw table definitions (Trino DDL), with the classification as a comment on every column</td><td class="nowrap">63 lines</td></tr><tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/components/schema/curated-tables.sql"><code>components/schema/curated-tables.sql</code></a></td><td>the curated and quarantine table definitions (Trino DDL), with the same comments</td><td class="nowrap">165 lines</td></tr><tr><td><a href="https://github.com/mvtap/health-queryable-system/blob/main/components/flink/curated-job.sql"><code>components/flink/curated-job.sql</code></a></td><td>the Flink SQL job: de-duplication, corrections and quarantine routing, as one statement set</td><td class="nowrap">225 lines</td></tr></tbody>
 </table></div>
 <h3>How a rule becomes code</h3>
 <ol class="steps">
@@ -203,7 +203,7 @@ td.pred { overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, SFMono-Regular
 <ul><li><strong>Compatible (same major, bump minor or patch):</strong> add an optional property; add an enum value. Consumers must ignore unknown fields and values. Our test is stricter on purpose: it checks the producer.</li><li><strong>Breaking (bump major, new file <code>health_events.v2.odcs.yaml</code>, new stream, <code>schema_version</code> becomes <code>&quot;2&quot;</code>):</strong> remove or rename a property, change a type, unit or meaning, tighten <strong>or loosen</strong> a range, make a property required, move a property to a more sensitive classification.</li><li>Old and new major versions run side by side for a stated deprecation window before the old one is retired.</li><li><strong>To change the contract:</strong> edit the YAML, bump <code>version</code>, run the test, add a changelog line with the date. Automated compatibility checks are roadmap.</li></ul>
 </section>
 </main>
-<footer>Generated once from <a href="../../contracts/health_events.odcs.yaml">contracts/health_events.odcs.yaml</a> at version 1.4.0 (changelog and evolution rules from <a href="../../contracts/README.md">contracts/README.md</a>). It is a reading aid: it is not regenerated when the contract changes.</footer>
+<footer>Generated once from <a href="https://github.com/mvtap/health-queryable-system/blob/main/contracts/health_events.odcs.yaml">contracts/health_events.odcs.yaml</a> at version 1.4.0 (changelog and evolution rules from <a href="https://github.com/mvtap/health-queryable-system/blob/main/contracts/README.md">contracts/README.md</a>). It is a reading aid: it is not regenerated when the contract changes.</footer>
 <script>
 (function () {
   var panels = Array.prototype.slice.call(document.querySelectorAll('section[role="tabpanel"]'));
