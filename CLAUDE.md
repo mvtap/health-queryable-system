@@ -68,20 +68,23 @@ Roles with no dedicated subagent type run as `general-purpose` with a persona br
 
 ## Scope and conventions
 
-- **Scope**: core + Bonus 1 (query endpoint) + Bonus 2 (NL layer). Going deeper (open to change): semantic layer (entities, relationships, governed metrics); governance and NL guardrails. Data realism stays "good enough", not a depth area. Storage base: Apache Iceberg (lakehouse), see `CONSTRAINTS.md`.
+- **Scope**: core + Bonus 1 (query endpoint) + Bonus 2 as a semantic layer with an MCP server (no model bundled, the model never writes SQL: ADR 0009). Depth: the data contract that drives the pipeline (ADR 0005, 0008), and governed metrics on top. Governance is carried as column classification and contract version; nothing enforces access yet (README, Known limits). Data realism stays "good enough", not a depth area. Storage base: Apache Iceberg (lakehouse), see `CONSTRAINTS.md`.
 - **Deadline**: 2026-11-30 end of day. Plan by day; cut scope before cutting quality.
 - **Language**: code, README, docs, commits in English.
-- **Commits**: Conventional Commits.
+- **Commits**: one short sentence, no type prefix.
 - **Decisions**: short ADRs in `docs/adr/` (public, what evaluators read). Working notes in the vault; Documentation Owner condenses vault → ADRs/README.
 - **Constraints**: quality bar lives in `CONSTRAINTS.md`; never weaken it without an ADR.
 
 ## Tooling
 
-- **codebase-memory-mcp**: structural context. Project `home-tavares-Documents-personal-proj_sh` (root `proj_sh`, covers this repo). Use `search_graph` / `trace_path` / `get_code_snippet` before grepping; re-run `index_repository` after large changes (nothing indexed yet beyond scaffold).
+- **codebase-memory-mcp**: structural context. Project `home-tavares-Documents-personal-proj_sh` (root `proj_sh`, covers this repo). Use `search_graph` / `trace_path` / `get_code_snippet` before grepping; re-run `index_repository` after large changes.
 - **ponytail** (full): lazy-senior-dev ladder. Stdlib/native first, fewest files, one runnable check per non-trivial logic. Mark shortcuts with `ponytail:` comments. Never lazy on validation, security, or explicit requirements.
 - **caveman** (full) + **rtk**: token savings. Caveman = terse replies (code, commits, README/docs stay normal prose). rtk = automatic via hook, no action needed; `rtk gain` for stats.
 - **obsidian vault**: memory/notes (decisions, AI-usage candidates). Vault at `../vault/` (Home, Decisions, AI Usage, Tags). Tag taxonomy in `Tags.md`; use only defined tags. Read/write the `.md` directly (obsidian CLI not installed).
 
 ## Layout
 
-TBD as built.
+- `generator/`: seeded event generator and its test. `contracts/`: the ODCS contract and `generate.py`, which writes the table DDL and the Flink job.
+- `components/<name>/`: `seaweedfs`, `polaris`, `trino`, `schema`, `kafka`, `ingest` (Iceberg sink), `flink` (curated and quarantine), `replay`, `api` (query endpoint and governed metrics), `mcp`. Each has its own `compose.yaml` and, mostly, a `test.sh`; `docker-compose.yml` joins them.
+- `scripts/`: `demo.sh` (boot and wait), `smoke.sh` (the whole stack from `docker compose up`), `test-generator.sh`, `export-openapi.sh`, `generate-from-contract.sh`.
+- `docs/`: `adr/` (decisions), `requirements.md` (with the status at submission), `api/openapi.json`, `smoke-output.txt`.
