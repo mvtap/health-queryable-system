@@ -3,7 +3,10 @@
 services:
   api:
     build: .
-    image: hqs-api:0.1.0
+    # Published image (amd64 and arm64, .github/workflows/publish-images.yml): pulled when it exists, built from this folder when it
+    # does not (offline, not published yet). `up --build` always builds.
+    image: ghcr.io/mvtap/hqs-api:0.1.0
+    pull_policy: missing
     depends_on:
       trino:
         condition: service_healthy

@@ -1,0 +1,45 @@
+# Builds the images this project builds itself (Kafka Connect with the Iceberg sink, the endpoint, the Flink job image,
+# the replay service and the MCP server) for amd64 and arm64 and publishes them to GitHub's container registry, so the
+# first `docker compose up` pulls them instead of building. The compose files fall back to building when an image is not
+# there. It runs when the code of a component changes on main, and by hand from the Actions tab.
+# The `source` label links each package to this repository, so the packages take its visibility (public).
+name: publish-images
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["components/**", "generator/**", ".github/workflows/publish-images.yml"]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: connect, context: components/ingest, tag: "1.12.0"}
+          - {name: api, context: components/api, tag: "0.1.0"}
+          - {name: flink, context: components/flink, tag: "2.2"}
+          - {name: mcp, context: components/mcp, tag: "0.1.0"}
+          - {name: replay, context: ., file: components/replay/Dockerfile, tag: "0.1.0"}  # copies the generator, so it builds from the repo root
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3  # the arm64 images run `pip install` under emulation
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file || format('{0}/Dockerfile', matrix.context) }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/hqs-${{ matrix.name }}:${{ matrix.tag }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

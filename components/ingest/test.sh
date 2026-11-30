@@ -10,7 +10,7 @@ export COMMIT_INTERVAL_MS=10000 GEN_USERS=5 GEN_DAYS=3   # test only: commit oft
 export SEAWEEDFS_PORT=28333 POLARIS_PORT=28181 TRINO_PORT=28080 CONNECT_PORT=28083 KAFKA_PORT=29094
 DC=(docker compose -p hqs-ingest -f test.compose.yaml)
 trap '"${DC[@]}" down -v >/dev/null 2>&1' EXIT
-"${DC[@]}" up -d   # no --wait: it treats the finished one-shot containers (topics, tables) as failures
+"${DC[@]}" up -d --build   # no --wait: it treats the finished one-shot containers (topics, tables) as failures
 sql() { "${DC[@]}" exec -T trino trino --output-format=CSV_UNQUOTED --execute "$1" 2>/dev/null; }
 
 # 1. the connector and its tasks are running (wait up to 5 min for the whole stack)

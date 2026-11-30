@@ -23,7 +23,7 @@ services:
     restart: "no"
 
   connect:
-    # Published image (amd64 and arm64, built by .github/workflows/publish-connector.yml): pulled when it exists, built from this folder when it
+    # Published image (amd64 and arm64, built by .github/workflows/publish-images.yml): pulled when it exists, built from this folder when it
     # does not (offline, not published yet). `up --build` always builds.
     build: .
     image: ghcr.io/mvtap/hqs-connect:1.12.0

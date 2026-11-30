@@ -3,7 +3,7 @@
 # connector distribution from the release tarball, checked against its .sha512 fetched from the same server: that
 # catches a corrupt download, it is not a signature check. First build takes several minutes, then it is cached.
 # The build stage runs on the builder's own architecture and its output is Java jars, so one build serves a multi-platform
-# image (amd64 and arm64) without emulation (published by .github/workflows/publish-connector.yml).
+# image (amd64 and arm64) without emulation (published by .github/workflows/publish-images.yml).
 FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS build
 ARG ICEBERG_VERSION=1.12.0
 WORKDIR /src

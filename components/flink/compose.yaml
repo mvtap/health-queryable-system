@@ -6,7 +6,10 @@
 #   committed Kafka offsets, but forgets which events it already saw. Durable checkpoints on S3 are the upgrade.
 x-flink: &flink
   build: .
-  image: hqs-flink:2.2
+  # Published image (amd64 and arm64, .github/workflows/publish-images.yml): pulled when it exists, built from this folder when
+  # it does not (offline, not published yet). `up --build` always builds.
+  image: ghcr.io/mvtap/hqs-flink:2.2
+  pull_policy: missing
   environment: &fenv
     FLINK_PROPERTIES: |
       jobmanager.rpc.address: flink-jobmanager

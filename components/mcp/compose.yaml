@@ -4,7 +4,10 @@ services:
   mcp:
     profiles: ["mcp"]
     build: .
-    image: hqs-mcp:0.1.0
+    # Published image (amd64 and arm64, .github/workflows/publish-images.yml): pulled when it exists, built from this folder when it
+    # does not (offline, not published yet). `up --build` always builds.
+    image: ghcr.io/mvtap/hqs-mcp:0.1.0
+    pull_policy: missing
     depends_on:
       api:
         condition: service_healthy

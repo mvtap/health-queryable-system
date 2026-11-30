@@ -6,7 +6,10 @@ services:
     build:
       context: ../..
       dockerfile: components/replay/Dockerfile
-    image: hqs-replay:0.1.0
+    # Published image (amd64 and arm64, .github/workflows/publish-images.yml): pulled when it exists, built from this folder when it
+    # does not (offline, not published yet). `up --build` always builds.
+    image: ghcr.io/mvtap/hqs-replay:0.1.0
+    pull_policy: missing
     depends_on:
       kafka-topics:
         condition: service_completed_successfully
