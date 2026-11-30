@@ -279,6 +279,8 @@ def gen_user(uid, a, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--users", type=int, default=100)
+    ap.add_argument("--first-user", type=int, default=1,
+                    help="number of the first user (u0001 = 1): new numbers are new people, the others do not change")
     ap.add_argument("--start", default="2026-10-01", help="first local day (YYYY-MM-DD)")
     ap.add_argument("--days", type=int, default=31)
     ap.add_argument("--seed", type=int, default=42)
@@ -287,7 +289,7 @@ def main():
     ap.add_argument("--out", default="data/events.ndjson", help="file path, or - for stdout")
     a = ap.parse_args()
     out = []
-    for i in range(a.users):
+    for i in range(a.first_user - 1, a.first_user - 1 + a.users):
         gen_user(f"u{i + 1:04d}", a, out)
     out.sort()
     if a.out == "-":

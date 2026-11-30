@@ -112,6 +112,13 @@ def check():
     events = [json.loads(line) for line in raw.splitlines()]
     assert len(events) > 1000
 
+    # a new person next to the existing ones: user 5 generated alone (--first-user 5) is exactly user 5 of the full run
+    alone = subprocess.run([sys.executable, str(GEN), "--users", "1", "--first-user", "5", "--days", "5", "--start", "2026-10-22",
+                            "--seed", "1", "--out", "-"], capture_output=True, text=True, check=True).stdout
+    assert alone == "".join(line + "\n" for line in raw.splitlines() if '"user_id":"u0005"' in line), \
+        "--first-user must give the same events as that user in a full run"
+    assert 'u0005' in alone and 'u0004' not in alone and 'u0006' not in alone
+
     generated_files_are_current()
     every_column_is_classified()
     odcs_errs = sorted(Draft201909Validator(ODCS_SCHEMA).iter_errors(CONTRACT), key=str)
