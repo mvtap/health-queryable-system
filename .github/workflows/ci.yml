@@ -1,0 +1,13 @@
+# Written to run the check on GitHub; it has not been run there yet (it was verified locally).
+# It runs the generator and data-contract test on every push. The full smoke test (scripts/smoke.sh) needs the whole
+# stack (about 5.7 GB of memory plus the images), so it is run locally; see docs/smoke-output.txt.
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  generator-and-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/test-generator.sh

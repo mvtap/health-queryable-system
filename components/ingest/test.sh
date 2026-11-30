@@ -59,4 +59,18 @@ AGAIN=$("${DC[@]}" run --rm replay 2>&1)
 echo "$AGAIN" | grep -q "skipping" || fail "second replay did not skip: $AGAIN"
 echo "$AGAIN" | grep -q "REPLAY_DONE $EXPECTED" || fail "second replay reported other counts"
 
-echo "ok: generator -> kafka -> iceberg sink -> raw tables, counts match ($EXPECTED)"
+# 6. a stop and start that keeps the data: the replay does not send again, the sink does not write anything twice
+"${DC[@]}" down >/dev/null 2>&1
+"${DC[@]}" up -d >/dev/null 2>&1
+for _ in $(seq 1 60); do
+  [ "$("${DC[@]}" ps -a replay --format '{{.State}}' 2>/dev/null)" = exited ] && break
+  sleep 5
+done
+"${DC[@]}" logs replay 2>&1 | grep -q "skipping" || fail "after down and up the replay sent again instead of skipping"
+sleep 40   # a few commit intervals of the sink, in case it were to write the topic again
+AFTER=""
+for m in heart_rate sleep_stage steps workout; do AFTER="$AFTER $m=$(sql "SELECT count(*) FROM lakehouse.raw.$m" || echo 0)"; done
+AFTER=$(echo $AFTER | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')
+[ "$AFTER" = "$EXPECTED" ] || fail "counts changed after down and up (replay or sink wrote again). expected: $EXPECTED / got: $AFTER"
+
+echo "ok: generator -> kafka -> iceberg sink -> raw tables, counts match ($EXPECTED), nothing written twice after down and up"

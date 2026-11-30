@@ -1,0 +1,63 @@
+# Output of scripts/smoke.sh with the compose-default data set
+# Command: GEN_USERS=20 GEN_DAYS=14 scripts/smoke.sh   (the compose default; without the variables it uses 3 users and 2 days)
+# Run on 2026-11-29 on a Linux workstation with Docker; images already built, volumes empty. Times are seconds from the start.
+# Memory is docker stats MemUsage per container, at rest after the data has landed.
+
+[  0s] docker compose up (plain, no extra steps); the first run builds the images
+[ 71s] replay sent: heart_rate=48233 sleep_stage=8100 steps=34814 workout=125
+[171s] raw has everything sent; curated + quarantine hold one row per distinct event
+[186s] memory at rest (docker stats):
+        api-1 37.02MiB
+        connect-1 814.8MiB
+        connect-setup-1 660KiB
+        flink-curate-1 1.387MiB
+        flink-jobmanager-1 837.6MiB
+        flink-taskmanager-1 1.039GiB
+        kafka-1 504MiB
+        polaris-1 583.2MiB
+        polaris-setup-1 2.902MiB
+        postgres-1 43.38MiB
+        seaweedfs-1 191.2MiB
+        trino-1 1.699GiB
+[190s] total: about 5.6 GiB
+[190s] a sample answer (the sql is abridged):
+        {
+          "status": "ok",
+          "columns": [
+            {
+              "name": "day",
+              "unit": null
+            },
+            {
+              "name": "value",
+              "unit": "bpm"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-10-01",
+              "value": 77.6656671664168
+            },
+            {
+              "day": "2026-10-02",
+              "value": 82.74241134751773
+            }
+          ],
+          "row_count": 2,
+          "truncated": false,
+          "readings_used": 6860,
+          "time_range": {
+            "basis": "user local time",
+            "first_reading": "2026-10-01T00:00:00",
+            "last_reading": "2026-10-02T23:59:29"
+          },
+          "definition": {
+            "metric": "heart_rate",
+            "aggregation": "avg",
+            "rules": [
+              "curated layer: each event once, only readings that passed the contract's quality rules, errors that follow from the row corrected (flagged in dq_flags)"
+            ]
+          },
+          "sql": "WITH base AS (SELECT *, value_clean AS v FROM lakehouse.curated.heart_rate WHERE local_ts >= ? AND event_ts >= ..."
+        }
+[191s] OK: docker compose up -> data in raw, curated and quarantine -> the endpoint agrees with the tables
