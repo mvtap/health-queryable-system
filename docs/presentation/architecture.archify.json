@@ -1,0 +1,521 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Health queryable system: architecture",
+    "output": "docs/presentation/architecture.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/mvtap/health-queryable-system",
+      "provider": "github",
+      "revision": "83272d23f3718d45e30fe9eab50dce13ee7ef4be"
+    },
+    "views": [
+      {
+        "id": "ingest",
+        "label": "Ingest",
+        "focus": [
+          "gen",
+          "kafka",
+          "sink",
+          "flink",
+          "raw",
+          "curated",
+          "quarantine"
+        ],
+        "note": "One topic keyed by user_id feeds two independent consumers: the sink and the Flink job."
+      },
+      {
+        "id": "question",
+        "label": "A question",
+        "focus": [
+          "mcpclient",
+          "mcp",
+          "api",
+          "trino",
+          "curated",
+          "polaris"
+        ],
+        "note": "The model picks a metric and filters; the endpoint writes the SQL and runs it on Trino."
+      },
+      {
+        "id": "quality",
+        "label": "Data quality",
+        "focus": [
+          "contract",
+          "flink",
+          "curated",
+          "quarantine"
+        ],
+        "note": "One contract generates the table definitions and the Flink job that cleans the data."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "contract",
+      "type": "security",
+      "label": "Data contract",
+      "sublabel": "ODCS, rules + labels",
+      "pos": [
+        440,
+        400
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "contracts/health_events.odcs.yaml",
+          "line": 5,
+          "label": "quality rules"
+        },
+        {
+          "path": "contracts/generate.py",
+          "line": 139,
+          "label": "generates the job"
+        }
+      ]
+    },
+    {
+      "id": "gen",
+      "type": "backend",
+      "label": "Replay + generator",
+      "sublabel": "seeded, once per volume",
+      "pos": [
+        40,
+        140
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "generator/generate.py",
+          "line": 77,
+          "label": "per-user events"
+        },
+        {
+          "path": "components/replay/replay.py",
+          "line": 50,
+          "label": "keyed by user_id"
+        }
+      ]
+    },
+    {
+      "id": "kafka",
+      "type": "messagebus",
+      "label": "Kafka",
+      "sublabel": "3 partitions, key user_id",
+      "pos": [
+        240,
+        140
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/kafka/compose.yaml",
+          "line": 39,
+          "label": "topic, 3 partitions"
+        }
+      ]
+    },
+    {
+      "id": "sink",
+      "type": "backend",
+      "label": "Kafka Connect",
+      "sublabel": "Iceberg sink",
+      "pos": [
+        440,
+        40
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/ingest/register-sink.sh",
+          "line": 8,
+          "label": "sink config"
+        },
+        {
+          "path": "components/ingest/Dockerfile",
+          "line": 7,
+          "label": "image build"
+        }
+      ]
+    },
+    {
+      "id": "flink",
+      "type": "backend",
+      "label": "Flink SQL job",
+      "sublabel": "dedup, correct, reject",
+      "pos": [
+        440,
+        240
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/flink/curated-job.sql",
+          "line": 32,
+          "label": "de-duplication"
+        },
+        {
+          "path": "components/flink/curated-job.sql",
+          "line": 52,
+          "label": "inserts"
+        }
+      ]
+    },
+    {
+      "id": "raw",
+      "type": "database",
+      "label": "raw",
+      "sublabel": "as received",
+      "pos": [
+        640,
+        40
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/schema/raw-tables.sql",
+          "line": 6,
+          "label": "raw tables"
+        }
+      ]
+    },
+    {
+      "id": "curated",
+      "type": "database",
+      "label": "curated",
+      "sublabel": "valid, corrected",
+      "pos": [
+        640,
+        210
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/schema/curated-tables.sql",
+          "line": 9,
+          "label": "curated tables"
+        }
+      ]
+    },
+    {
+      "id": "quarantine",
+      "type": "database",
+      "label": "quarantine",
+      "sublabel": "no rule can fix",
+      "pos": [
+        640,
+        310
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/schema/curated-tables.sql",
+          "line": 88,
+          "label": "quarantine tables"
+        }
+      ]
+    },
+    {
+      "id": "trino",
+      "type": "backend",
+      "label": "Trino",
+      "sublabel": "SQL engine",
+      "pos": [
+        840,
+        180
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/trino/compose.yaml",
+          "line": 7,
+          "label": "image"
+        }
+      ]
+    },
+    {
+      "id": "polaris",
+      "type": "cloud",
+      "label": "Polaris",
+      "sublabel": "REST catalog + Postgres",
+      "pos": [
+        840,
+        340
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/polaris/compose.yaml",
+          "line": 8,
+          "label": "image"
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Query endpoint",
+      "sublabel": "FastAPI + metrics.yaml",
+      "tag": "semantic layer",
+      "pos": [
+        1040,
+        180
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/api/app/main.py",
+          "line": 244,
+          "label": "POST /query"
+        },
+        {
+          "path": "components/api/app/main.py",
+          "line": 279,
+          "label": "metric queries"
+        },
+        {
+          "path": "components/api/app/metrics.yaml",
+          "line": 26,
+          "label": "governed metrics"
+        }
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "backend",
+      "label": "MCP server",
+      "sublabel": "4 tools, no SQL",
+      "pos": [
+        1040,
+        340
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/mcp/server.py",
+          "line": 16,
+          "label": "server"
+        },
+        {
+          "path": "components/mcp/server.py",
+          "line": 57,
+          "label": "query_metric"
+        }
+      ]
+    },
+    {
+      "id": "curl",
+      "type": "external",
+      "label": "HTTP clients",
+      "sublabel": "curl, Swagger /docs",
+      "pos": [
+        1240,
+        180
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/api/app/main.py",
+          "line": 244,
+          "label": "POST /query"
+        }
+      ]
+    },
+    {
+      "id": "mcpclient",
+      "type": "external",
+      "label": "MCP client",
+      "sublabel": "any model with tools",
+      "pos": [
+        1240,
+        340
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "sources": [
+        {
+          "path": "components/mcp/guide.md",
+          "line": 1,
+          "label": "guide for the model"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Iceberg tables on SeaweedFS (S3)",
+      "wraps": [
+        "raw",
+        "curated",
+        "quarantine"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "gen-to-kafka",
+      "from": "gen",
+      "to": "kafka",
+      "label": "events",
+      "variant": "emphasis"
+    },
+    {
+      "id": "kafka-to-sink",
+      "from": "kafka",
+      "to": "sink",
+      "label": "read"
+    },
+    {
+      "id": "kafka-to-flink",
+      "from": "kafka",
+      "to": "flink",
+      "label": "read"
+    },
+    {
+      "id": "sink-to-raw",
+      "from": "sink",
+      "to": "raw",
+      "label": "append"
+    },
+    {
+      "id": "flink-to-curated",
+      "from": "flink",
+      "to": "curated",
+      "label": "valid"
+    },
+    {
+      "id": "flink-to-quarantine",
+      "from": "flink",
+      "to": "quarantine",
+      "label": "reject"
+    },
+    {
+      "id": "contract-to-flink",
+      "from": "contract",
+      "to": "flink",
+      "label": "generates",
+      "variant": "dashed"
+    },
+    {
+      "id": "trino-to-raw",
+      "from": "trino",
+      "to": "raw"
+    },
+    {
+      "id": "trino-to-curated",
+      "from": "trino",
+      "to": "curated"
+    },
+    {
+      "id": "trino-to-quarantine",
+      "from": "trino",
+      "to": "quarantine"
+    },
+    {
+      "id": "trino-to-polaris",
+      "from": "trino",
+      "to": "polaris",
+      "label": "catalog",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-to-trino",
+      "from": "api",
+      "to": "trino",
+      "label": "SQL",
+      "variant": "emphasis"
+    },
+    {
+      "id": "mcp-to-api",
+      "from": "mcp",
+      "to": "api",
+      "label": "HTTP"
+    },
+    {
+      "id": "curl-to-api",
+      "from": "curl",
+      "to": "api",
+      "label": "HTTP"
+    },
+    {
+      "id": "mcpclient-to-mcp",
+      "from": "mcpclient",
+      "to": "mcp",
+      "label": "MCP",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Layers",
+      "items": [
+        "raw: every message as received, partitioned by arrival day",
+        "curated: valid rows, errors that follow from the row corrected",
+        "quarantine: rows no rule can fix, with the rules that fired"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Reading the arrows",
+      "items": [
+        "An arrow points from the caller to what it calls",
+        "Data flows left to right, questions right to left",
+        "The model never writes SQL: it picks a metric and filters"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Measured",
+      "items": [
+        "200 s from an empty image cache to 91,272 events in the tables",
+        "13 services running, about 5.3 GiB of memory",
+        "Images published for amd64 and arm64"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health Queryable System</title>
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #eef1f5; --text: #172033; --muted: #5b667a; --line: #d9dfe8;
+  --accent: #0e7490; --accent-soft: #d9f0f5; --done: #15803d; --done-soft: #dcf5e4; --partial: #b45309; --partial-soft: #fdeccc;
+  --none: #b91c1c; --none-soft: #fbdede; --code-bg: #eef1f5; --shadow: 0 1px 2px rgba(20, 30, 50, .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1520; --surface: #172030; --surface-2: #1f2a3d; --text: #e6ebf3; --muted: #9aa6ba; --line: #2b3850;
+    --accent: #5fc7dd; --accent-soft: #14323b; --done: #5fd38a; --done-soft: #123322; --partial: #f1b25a; --partial-soft: #3a2a10;
+    --none: #f08a8a; --none-soft: #3b1717; --code-bg: #1f2a3d; --shadow: none;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1520; --surface: #172030; --surface-2: #1f2a3d; --text: #e6ebf3; --muted: #9aa6ba; --line: #2b3850;
+  --accent: #5fc7dd; --accent-soft: #14323b; --done: #5fd38a; --done-soft: #123322; --partial: #f1b25a; --partial-soft: #3a2a10;
+  --none: #f08a8a; --none-soft: #3b1717; --code-bg: #1f2a3d; --shadow: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); }
+.bar { max-width: 1180px; margin: 0 auto; padding: 12px 16px 0; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.bar h1 { font-size: 18px; margin: 0; }
+.bar .sub { color: var(--muted); font-size: 14px; flex: 1; }
+.bar button.theme { border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+nav { max-width: 1180px; margin: 0 auto; padding: 8px 16px 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+nav button { flex: none; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); padding: 8px 12px; font: inherit; font-size: 15px; cursor: pointer; border-radius: 6px 6px 0 0; }
+nav button:hover { color: var(--text); background: var(--surface-2); }
+nav button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+section[role="tabpanel"] { display: none; }
+section[role="tabpanel"].active { display: block; }
+h2 { font-size: 26px; margin: 0 0 4px; }
+h3 { font-size: 18px; margin: 28px 0 8px; }
+p.lead { color: var(--muted); margin: 0 0 20px; max-width: 78ch; }
+p, li { max-width: 88ch; }
+a { color: var(--accent); }
+code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font: 13.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre code { background: none; padding: 0; font-size: inherit; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); margin: 8px 0 8px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+.card .num { font-size: 30px; font-weight: 700; color: var(--accent); line-height: 1.1; }
+.card .what { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.cols { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px 18px 14px; box-shadow: var(--shadow); }
+.panel h3 { margin-top: 14px; }
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+th { background: var(--surface-2); font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.nowrap { white-space: nowrap; }
+.badge { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.b-done { background: var(--done-soft); color: var(--done); }
+.b-partial { background: var(--partial-soft); color: var(--partial); }
+.b-none { background: var(--none-soft); color: var(--none); }
+.filter { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+.filter button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 14px; cursor: pointer; font: inherit; font-size: 14px; }
+.filter button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.frame { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.frame iframe { display: block; width: 100%; height: max(640px, calc(100vh - 230px)); border: 0; }
+.note { background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: 6px; padding: 10px 14px; margin: 16px 0; max-width: 88ch; }
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 12px 0; }
+.steps li { counter-increment: s; position: relative; padding: 4px 0 8px 40px; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+.hint { color: var(--muted); font-size: 13.5px; }
+.links { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 8px 0 4px; }
+.links a { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; text-decoration: none; color: var(--text); box-shadow: var(--shadow); }
+.links a:hover { border-color: var(--accent); }
+.links a strong { display: block; color: var(--accent); }
+.links a span { display: block; color: var(--muted); font-size: 14px; }
+.links a code { font-size: 12.5px; }
+footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--muted); font-size: 13.5px; }
+@media (max-width: 640px) { h2 { font-size: 22px; } .bar .sub { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Health Queryable System</h1>
+    <span class="sub">Synthetic wearable data: generate, ingest, store, query, ask a model</span>
+    <button class="theme" type="button" id="theme" aria-label="Toggle light and dark theme">Theme</button>
+  </div>
+  <nav role="tablist" aria-label="Sections" id="tabs"></nav>
+</header>
+
+<main>
+
+<section role="tabpanel" id="p-overview" data-title="Overview">
+  <h2>Overview</h2>
+  <p class="lead">A small end-to-end data platform for <strong>made-up</strong> smartwatch data (heart rate, steps, sleep, workouts). It generates the data, moves it through Kafka into an Iceberg lakehouse, cleans it with rules written once in a data contract, and answers questions over HTTP and through an MCP server a model can use. <code>docker compose up</code> boots everything.</p>
+  <div class="grid">
+    <div class="card"><div class="num">200 s</div><div class="what">from an empty image cache to all events in the tables, with no build (13 services up and healthy)</div></div>
+    <div class="card"><div class="num">91,272</div><div class="what">events by default: 20 users, 14 days, one flag away from 100 users and 31 days</div></div>
+    <div class="card"><div class="num">5.3 GiB</div><div class="what">memory of the running stack, MCP server included (about 6 GB of images pulled)</div></div>
+    <div class="card"><div class="num">5</div><div class="what">governed metrics, defined once and served by the endpoint and the MCP server</div></div>
+    <div class="card"><div class="num">9</div><div class="what">decision records (ADRs) with options, strongest objection and what would change them</div></div>
+  </div>
+
+  <div class="cols" style="margin-top:20px">
+    <div class="panel">
+      <h3>Built</h3>
+      <ul>
+        <li>Seeded event generator that breaks the data-quality rules on purpose, never the schema</li>
+        <li>Streaming ingestion: Kafka, an Iceberg sink and a Flink SQL job</li>
+        <li>Three layers on Iceberg: <strong>raw</strong>, <strong>curated</strong>, <strong>quarantine</strong></li>
+        <li>Trino, and a documented query endpoint (Bonus 1)</li>
+        <li>A semantic layer of governed metrics and an MCP server, so a model asks questions without writing SQL (Bonus 2)</li>
+        <li>Smoke test of the whole stack; images published for amd64 and arm64</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>Not built</h3>
+      <ul>
+        <li>A model inside the system that turns text into SQL (the MCP route needs a client with a model)</li>
+        <li>Enforced governance: no authentication or access control, the classification is carried but nothing enforces it</li>
+        <li>Durable de-duplication state and a dead-letter queue</li>
+        <li>Metrics, structured logs and alerts</li>
+      </ul>
+      <p class="hint">Every limit is written down in the <a href="../../README.md#known-limits">README</a>.</p>
+    </div>
+  </div>
+
+  <h3>Where I went deep</h3>
+  <p>A <strong>real-time curation layer built from a data contract</strong>. A Flink SQL job cleans the events as they arrive, and that job and the table definitions are <em>generated</em> from one ODCS file, so a quality rule is written once. The sink alone would have landed the raw data; the job reads the same topic on its own, so new data is queryable within about a minute. It costs about 1.7 GB of memory and keeps its de-duplication state in memory. On top of it, a small set of governed metrics whose thresholds were measured on the generated data, not guessed.</p>
+  <div class="note"><strong>Principle:</strong> correct only what follows from the row itself; otherwise quarantine; never invent a measurement.</div>
+</section>
+
+<section role="tabpanel" id="p-requirements" data-title="Requirements">
+  <h2>Requirements and status</h2>
+  <p class="lead">How the functional requirements ended up. <strong>Done</strong> means built and tested, <strong>partial</strong> built with the limit stated, <strong>not built</strong> left out. Source: <a href="../requirements.md">docs/requirements.md</a>.</p>
+  <div class="filter" id="req-filter">
+    <button type="button" data-f="all" aria-pressed="true">All</button>
+    <button type="button" data-f="done" aria-pressed="false">Done</button>
+    <button type="button" data-f="partial" aria-pressed="false">Partial</button>
+    <button type="button" data-f="none" aria-pressed="false">Not built / not measured</button>
+  </div>
+  <div class="table-wrap"><table id="req-table">
+    <thead><tr><th>Requirement</th><th>Status</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr data-s="partial"><td>FR-N1 plain-language question, sentence answer plus SQL and rows</td><td><span class="badge b-partial">partial</span></td><td>No text route in the system. An MCP client's model asks the governed metrics and writes the sentence; the tool answer carries the SQL and rows (<a href="../adr/0009-semantic-layer-and-mcp.md">ADR 0009</a>).</td></tr>
+      <tr data-s="partial"><td>FR-N2, FR-N5 units, range, counts, sparse data</td><td><span class="badge b-partial">partial</span></td><td>Every metric answer states unit, day range, values behind it and rules, and <code>no_data_in_range</code> for no data. The "as of" anchor for relative dates is chosen by the client.</td></tr>
+      <tr data-s="none"><td>FR-N6 to N12 refusals, clarification, determinism, logging, evaluation set</td><td><span class="badge b-none">not built</span></td><td>They depend on the client's model; nothing here enforces or tests them.</td></tr>
+      <tr data-s="done"><td>FR-N3, FR-N4, FR-N13</td><td><span class="badge b-done">done</span></td><td>The model never writes SQL, only picks a metric and filters; the endpoint works without any model; the model is bounded to the metrics.</td></tr>
+      <tr data-s="partial"><td>FR-S2, FR-S3, FR-S5 reference questions, coverage, shared definitions</td><td><span class="badge b-partial">partial</span></td><td>Five governed metrics, including <code>coverage</code>. Reference questions 1, 2, 3, 6 and 9 are answered; 4, 5, 7, 8 and 10 are not.</td></tr>
+      <tr data-s="partial"><td>FR-S6 semantic layer with entities and relationships</td><td><span class="badge b-partial">partial</span></td><td>Governed metrics only; no entity or relationship model.</td></tr>
+      <tr data-s="partial"><td>FR-I2 re-ingest changes no aggregate</td><td><span class="badge b-partial">partial</span></td><td>De-duplication runs in the curated layer; the Flink state is in memory (7 days), so a re-send after a restart or after 7 days is not dropped.</td></tr>
+      <tr data-s="partial"><td>FR-E2 time range with optional time zone</td><td><span class="badge b-partial">partial</span></td><td>Days are local through each event's reported offset; no per-request named time zone.</td></tr>
+      <tr data-s="partial"><td>FR-G8 imperfections</td><td><span class="badge b-partial">partial</span></td><td>All of them except users who change time zone.</td></tr>
+      <tr data-s="partial"><td>FR-S4 day, night, week, month in local time</td><td><span class="badge b-partial">partial</span></td><td>Day, week and month; no night or hour-of-day grouping.</td></tr>
+      <tr data-s="partial"><td>FR-P4 healthchecks, structured logs, restart recovery</td><td><span class="badge b-partial">partial</span></td><td>Healthchecks and retries yes; no structured logs; restart recovery tested for Polaris, Trino, the sink and replay, not for Flink.</td></tr>
+      <tr data-s="partial"><td>FR-P5 defaults, amd64 and arm64</td><td><span class="badge b-partial">partial</span></td><td>Defaults and documented ports yes; images are published for both architectures, the arm64 ones were not run.</td></tr>
+      <tr data-s="partial"><td>FR-P6 ADRs</td><td><span class="badge b-partial">partial</span></td><td>ADRs 0001 to 0009; the governance approach (OPA or not) is not written.</td></tr>
+      <tr data-s="partial"><td>FR-I5 ingestion counts</td><td><span class="badge b-partial">partial</span></td><td>Counts are queryable (layers, <code>reason</code> grouping); there is no ingestion report.</td></tr>
+      <tr data-s="partial"><td>FR-Q5 curated as a topic</td><td><span class="badge b-partial">partial</span></td><td>Curated is written to Iceberg by a stream processor, not also to a topic.</td></tr>
+      <tr data-s="none"><td>FR-E7 own-data scoping, small cohorts</td><td><span class="badge b-none">not built</span></td><td>No access control yet.</td></tr>
+      <tr data-s="none"><td>FR-E8 answers under 2 s</td><td><span class="badge b-none">not measured</span></td><td></td></tr>
+      <tr data-s="none"><td>FR-C3 message validation, dead-letter queue</td><td><span class="badge b-none">not built</span></td><td>Malformed messages are skipped and logged.</td></tr>
+      <tr data-s="done"><td>All other FR-G, FR-I, FR-C, FR-Q, FR-S, FR-E and FR-P rows</td><td><span class="badge b-done">done</span></td><td>See the README and the ADRs.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section role="tabpanel" id="p-architecture" data-title="Architecture">
+  <h2>Architecture</h2>
+  <p class="lead">Interactive diagram. Click a node for its source evidence (the <code>SRC</code> badges link to the exact lines in the repository), use <strong>Path</strong> or <strong>Lens</strong> to follow a flow, and the guided views to focus on ingest, a question, or data quality. <a href="architecture.html" target="_blank" rel="noopener">Open it full screen</a>.</p>
+  <div class="frame"><iframe src="architecture.html" title="Architecture diagram" loading="lazy"></iframe></div>
+</section>
+
+<section role="tabpanel" id="p-components" data-title="Components">
+  <h2>Components</h2>
+  <p class="lead">18 services in the compose file: 13 stay running, the rest are one-shot setup steps. Ports bind to <code>127.0.0.1</code> only. Nothing restarts by itself.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Component</th><th>What it does</th><th>Image</th><th>Port</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr><td><strong>replay</strong> + generator</td><td>Generates the seeded events and sends each one to Kafka keyed by <code>user_id</code>, once per data volume. <code>scripts/device.sh</code> runs it again for a new device, one event at a time.</td><td><code>hqs-replay</code></td><td class="nowrap">-</td><td><a href="../adr/0006-synthetic-data-volume-and-realism.md">0006</a></td></tr>
+      <tr><td><strong>kafka</strong></td><td>Message queue (KRaft, one broker). Topic <code>health-events</code>, 3 partitions, key <code>user_id</code>.</td><td><code>apache/kafka:4.1.0</code></td><td class="nowrap">9094</td><td><a href="../adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td></tr>
+      <tr><td><strong>connect</strong></td><td>Kafka Connect with the Apache Iceberg sink: lands every message as received in the raw tables.</td><td><code>hqs-connect</code></td><td class="nowrap">8083</td><td><a href="../adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td></tr>
+      <tr><td><strong>flink</strong> (jobmanager, taskmanager, flink-curate)</td><td>Flink SQL job: keeps the first copy of each event, applies the contract's rules, writes curated and quarantine. <code>flink-curate</code> submits the job and re-submits it if none is running.</td><td><code>hqs-flink</code></td><td class="nowrap">8081</td><td><a href="../adr/0005-curated-layer-flink-contract-rules.md">0005</a></td></tr>
+      <tr><td><strong>seaweedfs</strong></td><td>Object store with an S3 interface; holds the Iceberg table files.</td><td><code>chrislusf/seaweedfs:4.55</code></td><td class="nowrap">8333</td><td><a href="../adr/0007-storage-layout.md">0007</a></td></tr>
+      <tr><td><strong>polaris</strong> + postgres</td><td>Iceberg REST catalog, with its state in Postgres, so the catalog survives a restart.</td><td><code>apache/polaris:1.9.0</code>, <code>postgres:17-alpine</code></td><td class="nowrap">8181</td><td><a href="../adr/0001-iceberg-catalog-polaris.md">0001</a></td></tr>
+      <tr><td><strong>trino</strong></td><td>SQL engine over the three layers.</td><td><code>trinodb/trino:484</code></td><td class="nowrap">8080</td><td><a href="../adr/0002-query-engine-trino.md">0002</a></td></tr>
+      <tr><td><strong>api</strong></td><td>FastAPI query endpoint: structured filters, the governed metrics, OpenAPI at <code>/docs</code>. Builds the SQL; the caller never sends SQL.</td><td><code>hqs-api</code></td><td class="nowrap">8000</td><td><a href="../adr/0003-query-endpoint-shape.md">0003</a>, <a href="../adr/0009-semantic-layer-and-mcp.md">0009</a></td></tr>
+      <tr><td><strong>mcp</strong></td><td>MCP server with four tools. It only calls the endpoint, so a model picks a metric and filters and never writes SQL.</td><td><code>hqs-mcp</code></td><td class="nowrap">8001</td><td><a href="../adr/0009-semantic-layer-and-mcp.md">0009</a></td></tr>
+      <tr><td>one-shot setup</td><td><code>kafka-topics</code> and <code>ingest-topics</code> create the topics; <code>polaris-bootstrap</code> and <code>polaris-setup</code> prepare the catalog and namespaces; <code>schema-init</code> creates the tables from the generated DDL; <code>connect-setup</code> registers the sink.</td><td>various</td><td class="nowrap">-</td><td><a href="../adr/0008-data-contract-odcs.md">0008</a></td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">Images built by this project (endpoint, MCP, Flink, replay, Kafka Connect) are published for amd64 and arm64 on <code>ghcr.io/mvtap/hqs-*</code>; if one cannot be pulled, Compose builds it from the repository.</p>
+</section>
+
+<section role="tabpanel" id="p-quality" data-title="Data quality">
+  <h2>Data layers and quality</h2>
+  <p class="lead">One contract, <a href="../../contracts/health_events.odcs.yaml">ODCS v3.2.0</a>, generates the table definitions and the Flink job. Each rule carries machine-readable cleaning metadata, and the contract test fails if a generated file is out of date.</p>
+
+  <h3>Three layers</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Layer</th><th>Holds</th><th>Partitioned by</th><th>Read by</th></tr></thead>
+    <tbody>
+      <tr><td><strong>raw</strong></td><td>every message exactly as received: copies, impossible values, late events</td><td>day of arrival (<code>ingest_ts</code>)</td><td>engineers, through Trino</td></tr>
+      <tr><td><strong>curated</strong></td><td>one row per event, only readings that passed the rules; errors that follow from the row corrected; <code>value_raw</code> next to <code>value_clean</code>, <code>dq_flags</code>, <code>contract_version</code></td><td>UTC day of the event</td><td>the endpoint</td></tr>
+      <tr><td><strong>quarantine</strong></td><td>rows no rule can fix, with the rules that fired</td><td>UTC day of the event</td><td>the endpoint, on request (<code>layer</code>)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint"><code>quality</code> is what the device reported (<code>ok</code> or <code>suspect</code>); in curated it is always <code>ok</code>, because suspect readings go to quarantine. <code>dq_flags</code> is the column that varies: the rules that fired without rejecting the row (<code>late</code>, <code>duration_corrected</code>, <code>hr_swapped</code>).</p>
+
+  <h3>Rules</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Rule</th><th>Breaks when</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td><code>hr_out_of_range</code></td><td>heart rate outside 30-220 bpm</td><td>quarantine</td></tr>
+      <tr><td><code>device_suspect</code></td><td>the device flagged the reading</td><td>quarantine</td></tr>
+      <tr><td><code>bad_interval</code></td><td>an end that is not after the start (sleep, workout)</td><td>quarantine: nothing says which time is wrong</td></tr>
+      <tr><td><code>value_is_duration</code></td><td><code>value</code> is not the seconds between start and end</td><td>recomputed (<code>duration_corrected</code>); the reported number stays in <code>value_raw</code></td></tr>
+      <tr><td><code>workout_hr_order</code></td><td>peak heart rate below the average</td><td>the two swapped back (<code>hr_swapped</code>)</td></tr>
+      <tr><td><code>duplicate_event_id</code></td><td>an <code>event_id</code> seen before</td><td>later copies dropped</td></tr>
+      <tr><td><code>late_arrival</code></td><td>arrived over an hour after it was measured</td><td>kept, flag <code>late</code></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Measured on the default data set</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th></th><th>Raw rows</th><th>Distinct events</th><th>Curated</th><th>Quarantine</th></tr></thead>
+    <tbody>
+      <tr><td>Heart rate</td><td>48,233</td><td>47,902</td><td>47,781</td><td>121</td></tr>
+      <tr><td>Sleep segments</td><td>8,100</td><td>8,052</td><td>8,029</td><td>23</td></tr>
+      <tr><td>Steps</td><td>34,814</td><td>34,589</td><td>34,589</td><td>0</td></tr>
+      <tr><td>Workouts</td><td>125</td><td>123</td><td>116</td><td>7</td></tr>
+    </tbody>
+  </table></div>
+  <p>In curated, 81 sleep and 9 workout durations were recomputed and 5 workouts had their heart-rate figures swapped back. Raw heart rate ranges from 0 to 255, curated from 30 to 220.</p>
+  <div class="note"><strong>Measure before trusting.</strong> A first <code>hr_spike</code> rule passed its tests, then flagged 1,707 of 47,902 readings on the generator's data, about 1,590 of them valid: heart rate really rises about 25 bpm every 30 s at the start of a workout. It stays in the contract as documentation, marked as not applied (<a href="../adr/0005-curated-layer-flink-contract-rules.md">ADR 0005</a>).</div>
+</section>
+
+<section role="tabpanel" id="p-semantic" data-title="Semantic layer + MCP">
+  <h2>Semantic layer and MCP server</h2>
+  <p class="lead">Questions such as "average resting heart rate" need definitions. They live in one file, <a href="../../components/api/app/metrics.yaml">metrics.yaml</a>, each as one value per user and local day (or night), computed from the curated layer. The endpoint serves them by name, and the MCP server lets a model ask them.</p>
+
+  <h3>Governed metrics</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Metric</th><th>Unit</th><th>Definition</th></tr></thead>
+    <tbody>
+      <tr><td><code>resting_hr</code></td><td>bpm</td><td>5th percentile of the day's heart-rate samples while awake and outside workouts, for days with at least 30 such samples.</td></tr>
+      <tr><td><code>disrupted_night</code></td><td>count</td><td>1 if the night has 5 or more awakenings of at least 2 minutes, or over 60 minutes awake, or efficiency under 85%, or under 6 hours asleep. Nights with under 4 hours recorded are left out.</td></tr>
+      <tr><td><code>night_wakeups</code></td><td>count</td><td>Number of awakenings of at least 2 minutes in the night.</td></tr>
+      <tr><td><code>coverage</code></td><td>share of hours</td><td>Share of the day's 24 hours with at least one heart-rate reading.</td></tr>
+      <tr><td><code>step_goal_day</code></td><td>count</td><td>1 if the day reached 8,000 steps, counted only on days with heart-rate data in at least 18 of 24 hours.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="hint">The thresholds were measured on the generated data, not guessed: resting HR minimum 74 samples a day, wear time minimum 23 hours, and the disrupted-night rule flags 14.6% of nights, inside the generator's 10 to 15% target (<a href="../adr/0009-semantic-layer-and-mcp.md">ADR 0009</a>).</p>
+
+  <h3>How a question flows</h3>
+  <ol class="steps">
+    <li><strong>The model</strong> (in any MCP client) reads the guide, calls <code>data_range</code> to learn which days exist, and <code>list_metrics</code> to pick the metric.</li>
+    <li><strong>It calls <code>query_metric</code></strong> with a metric, an aggregation, filters and a grouping. It never writes SQL.</li>
+    <li><strong>The MCP server</strong> forwards the call to <code>POST /metrics/{name}/query</code> on the endpoint.</li>
+    <li><strong>The endpoint</strong> builds the SQL from <code>metrics.yaml</code> with bound values and runs it on Trino.</li>
+    <li><strong>The answer</strong> carries the unit, how many values it rests on, the day range, the rules and the SQL, so the model can say what it used.</li>
+  </ol>
+
+  <div class="cols">
+    <div class="panel">
+      <h3>Endpoints</h3>
+      <ul>
+        <li><code>POST /query</code>: structured filters over the tables</li>
+        <li><code>GET /metrics</code>, <code>GET /metrics/{name}</code></li>
+        <li><code>POST /metrics/{name}/query</code></li>
+        <li><code>GET /health</code>, <code>/docs</code>, <code>/openapi.json</code></li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>MCP tools</h3>
+      <ul>
+        <li><code>data_range</code>: first and last day with data</li>
+        <li><code>list_metrics</code>, <code>describe_metric</code></li>
+        <li><code>query_metric</code></li>
+        <li>a guide the model reads: steps, examples, what to say when data is missing, no medical advice</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>A real call</h3>
+  <p>The five users with the most disrupted nights, with the answer abridged:</p>
+<pre><code>curl -s -X POST localhost:8000/metrics/disrupted_night/query -H 'Content-Type: application/json' \
+  -d '{"agg":"sum","group_by":["user"],"order_by":"value","order":"desc","limit":3,"from":"2026-10-01","to":"2026-10-31"}'
+
+{
+  "status": "ok",
+  "rows": [{"user_id": "u0017", "value": 8}, {"user_id": "u0001", "value": 5}, {"user_id": "u0014", "value": 4}],
+  "truncated": true,
+  "values_used": 260,
+  "day_range": {"first_day": "2026-10-01", "last_day": "2026-10-14"},
+  "definition": {"rules": ["curated readings only", "nights with under 4 h asleep recorded excluded", ...]},
+  "sql": "WITH g AS (WITH s AS (SELECT user_id, ..."
+}</code></pre>
+  <p class="hint">Verified with the MCP SDK's client in the endpoint test, and by hand with Claude Code, which also noticed that the data only covers 1 to 14 October. Other clients and local models were not tried. No authentication, like the rest of the stack: loopback only, read-only.</p>
+</section>
+
+<section role="tabpanel" id="p-decisions" data-title="Decisions">
+  <h2>Key decisions</h2>
+  <p class="lead">Each decision has an <a href="../adr/README.md">ADR</a> with the options compared, the strongest dissent, and what would change it.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>ADR</th><th>Decision</th><th>Why, in one line</th></tr></thead>
+    <tbody>
+      <tr><td><a href="../adr/0001-iceberg-catalog-polaris.md">0001</a></td><td>Apache Polaris (on Postgres) as the Iceberg catalog</td><td>one REST catalog many engines share; the in-memory metastore loses the catalog on restart</td></tr>
+      <tr><td><a href="../adr/0002-query-engine-trino.md">0002</a></td><td>Trino as the query engine</td><td>the standard SQL engine for an open lakehouse, and the point where access rules can later sit</td></tr>
+      <tr><td><a href="../adr/0003-query-endpoint-shape.md">0003</a></td><td>Structured filters as the main endpoint, FastAPI</td><td>the quality rules and the local-day logic stay in one place; no SQL from the client</td></tr>
+      <tr><td><a href="../adr/0004-streaming-ingestion-kafka-iceberg-sink.md">0004</a></td><td>Kafka and the Iceberg sink connector for ingestion</td><td>the same topic feeds raw now and curated beside it; the sink commits for us</td></tr>
+      <tr><td><a href="../adr/0005-curated-layer-flink-contract-rules.md">0005</a></td><td>Flink SQL builds curated and quarantine, rules generated from the contract</td><td>streaming end to end; the contract becomes the job</td></tr>
+      <tr><td><a href="../adr/0006-synthetic-data-volume-and-realism.md">0006</a></td><td>Generator volume, realism and imperfections</td><td>defensible defaults, spec-sized runs through flags</td></tr>
+      <tr><td><a href="../adr/0007-storage-layout.md">0007</a></td><td>Storage layout: Iceberg, partitioning, one bucket</td><td>raw by arrival, curated by event day</td></tr>
+      <tr><td><a href="../adr/0008-data-contract-odcs.md">0008</a></td><td>ODCS as the contract format</td><td>a standard that tooling and people already read</td></tr>
+      <tr><td><a href="../adr/0009-semantic-layer-and-mcp.md">0009</a></td><td>A semantic layer and an MCP server, not NL-to-SQL with a bundled model</td><td>the model picks a metric, never writes SQL; nothing heavy or paid to run</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><strong>The smallest variant.</strong> For about 91,000 events the stack is heavy. The smallest thing that meets the core is a script writing micro-batches to Iceberg with PyIceberg, plus one engine and one endpoint, in three or four containers. The larger stack stays because streaming ingestion and a contract-driven curated layer are what the project wants to show. The ADRs name the fallbacks and what would trigger them.</div>
+</section>
+
+<section role="tabpanel" id="p-limits" data-title="Limits + next">
+  <h2>Known limits and the next two weeks</h2>
+  <div class="cols">
+    <div class="panel">
+      <h3>Known limits</h3>
+      <ul>
+        <li><strong>At-least-once, best-effort de-duplication.</strong> The Flink state is in memory (7 days) and checkpoints are local, so a re-send after a restart is not dropped. Behaviour after a crash is not tested.</li>
+        <li><strong>No dead-letter queue.</strong> Malformed messages are skipped and logged.</li>
+        <li><strong>No authentication or access control.</strong> The classification is carried to the columns; nothing enforces it. The endpoint can return one person's data.</li>
+        <li><strong>No retention or erasure design,</strong> no compaction or snapshot expiry.</li>
+        <li><strong>Concurrent writers need retries</strong> (Polaris, serializable transactions); no stress test.</li>
+        <li><strong>The replay is a backfill,</strong> not a live stream; <code>scripts/device.sh</code> adds a paced device.</li>
+        <li><strong>Nothing restarts by itself</strong> (restart policy is off on purpose).</li>
+        <li><strong>Little observability:</strong> healthchecks, the Flink UI and a request id on errors.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>If I had two more weeks</h3>
+      <ol>
+        <li><strong>More metrics, and a measured natural-language evaluation</strong> of how often a model picks the right metric.</li>
+        <li><strong>A semantic engine</strong> such as Cube Core instead of my small one, and a look at the Apache Ossie format once stable.</li>
+        <li><strong>Durable streaming state</strong> and a dead-letter queue.</li>
+        <li><strong>Enforced governance:</strong> OPA, per-layer buckets, own-data scoping, audit log, retention.</li>
+        <li><strong>A time-aware spike rule,</strong> measured the same way.</li>
+        <li><strong>Observability:</strong> consumer lag, data freshness, quarantine rate per rule, failures of the sink and the job.</li>
+        <li><strong>Operations:</strong> compaction, a smoke test in CI, pinned image digests, TLS and real authentication.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section role="tabpanel" id="p-repo" data-title="Repo + try it">
+  <h2>The repository, and how to try it</h2>
+  <div class="cols">
+    <div class="panel">
+      <h3>Map</h3>
+      <ul>
+        <li><code>generator/</code> seeded event generator and its test</li>
+        <li><code>contracts/</code> the ODCS contract and <code>generate.py</code>, which writes the table DDL and the Flink job</li>
+        <li><code>components/&lt;name&gt;/</code> one folder per service (<code>seaweedfs</code>, <code>polaris</code>, <code>trino</code>, <code>schema</code>, <code>kafka</code>, <code>ingest</code>, <code>flink</code>, <code>replay</code>, <code>api</code>, <code>mcp</code>), each with its <code>compose.yaml</code> and mostly a <code>test.sh</code></li>
+        <li><code>docker-compose.yml</code> joins the components</li>
+        <li><code>scripts/</code> <code>demo.sh</code>, <code>device.sh</code>, <code>smoke.sh</code>, <code>test-generator.sh</code>, <code>export-openapi.sh</code>, <code>generate-from-contract.sh</code></li>
+        <li><code>docs/</code> <code>adr/</code>, <code>requirements.md</code>, <code>api/openapi.json</code>, this presentation</li>
+        <li><code>.github/workflows/</code> CI, and the workflow that publishes the images</li>
+      </ul>
+      <h3>Tests</h3>
+      <ul>
+        <li><code>scripts/smoke.sh</code>: the documented path, from <code>docker compose up</code> to the endpoint agreeing with the tables, the MCP server and a new device</li>
+        <li><code>scripts/test-generator.sh</code>: generator and contract (also runs in CI)</li>
+        <li><code>components/&lt;name&gt;/test.sh</code>: one component in isolation</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>Try it</h3>
+      <p>Needs Docker (Compose 2.20+) and about 7 GB of free memory.</p>
+<pre><code># everything; data in about 200 s
+docker compose up
+
+# the same, and it waits and reports
+scripts/demo.sh --fresh
+
+# a bigger data set
+scripts/demo.sh --fresh --users 100 --days 31
+
+# more data from a new device, one event at a time
+scripts/device.sh
+
+# stop and delete the data
+docker compose down -v</code></pre>
+      <p>Then:</p>
+<pre><code># Trino (any SQL client, no password)
+jdbc:trino://localhost:8080/lakehouse?SSL=false
+docker compose exec trino trino
+
+# the model route (Claude Code, or any MCP client)
+claude mcp add --transport http health-metrics http://127.0.0.1:8001/mcp</code></pre>
+      <p class="hint">Everything binds to <code>127.0.0.1</code>.</p>
+    </div>
+  </div>
+
+  <h3>Useful links</h3>
+  <p class="hint">With the stack running (the <code>localhost</code> ones only answer then):</p>
+  <div class="links">
+    <a href="http://localhost:8000/docs" target="_blank" rel="noopener"><strong>API documentation</strong><span>Swagger UI with example requests: try every endpoint from the browser</span><span><code>localhost:8000/docs</code></span></a>
+    <a href="http://localhost:8000/openapi.json" target="_blank" rel="noopener"><strong>OpenAPI specification</strong><span>the live specification the documentation is built from</span><span><code>localhost:8000/openapi.json</code></span></a>
+    <a href="http://localhost:8081" target="_blank" rel="noopener"><strong>Flink web UI</strong><span>the curation job, its checkpoints and any failure</span><span><code>localhost:8081</code></span></a>
+    <a href="http://localhost:8000/health" target="_blank" rel="noopener"><strong>Endpoint health</strong><span>answers <code>{"status": "ok"}</code> when the endpoint is up</span><span><code>localhost:8000/health</code></span></a>
+  </div>
+  <p class="hint" style="margin-top:14px">In the repository:</p>
+  <div class="links">
+    <a href="../../README.md"><strong>README</strong><span>run it, verify it, the decisions, the limits</span></a>
+    <a href="../adr/README.md"><strong>Decision records</strong><span>the nine ADRs, with options and objections</span></a>
+    <a href="../api/openapi.json"><strong>API specification (file)</strong><span>the committed OpenAPI document</span></a>
+    <a href="../requirements.md"><strong>Requirements</strong><span>what was asked and how each ended up</span></a>
+    <a href="../../contracts/health_events.odcs.yaml"><strong>Data contract</strong><span>the ODCS file that drives the tables and the Flink job</span></a>
+    <a href="../../components/api/app/metrics.yaml"><strong>Governed metrics</strong><span>the five metrics and their thresholds</span></a>
+    <a href="../smoke-output.txt"><strong>Smoke test output</strong><span>evidence of a full run from <code>docker compose up</code></span></a>
+    <a href="https://github.com/mvtap/health-queryable-system" target="_blank" rel="noopener"><strong>GitHub repository</strong><span>the source and the CI runs</span></a>
+  </div>
+</section>
+
+</main>
+
+<footer>Synthetic data only: no real people. Facts on this page come from the repository's README, ADRs and requirements, and from measured runs.</footer>
+
+<script>
+(function () {
+  var panels = Array.prototype.slice.call(document.querySelectorAll('section[role="tabpanel"]'));
+  var tabs = document.getElementById('tabs');
+  var names = panels.map(function (p) { return p.id.slice(2); });
+  var buttons = panels.map(function (p, i) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'tab'); b.id = 'tab-' + names[i];
+    b.setAttribute('aria-controls', p.id); b.textContent = p.getAttribute('data-title');
+    b.addEventListener('click', function () { show(names[i], true); });
+    tabs.appendChild(b); return b;
+  });
+  function show(name, push) {
+    var idx = names.indexOf(name);
+    if (idx < 0) { idx = 0; name = names[0]; }
+    panels.forEach(function (p, i) { p.classList.toggle('active', i === idx); });
+    buttons.forEach(function (b, i) { b.setAttribute('aria-selected', i === idx ? 'true' : 'false'); b.tabIndex = i === idx ? 0 : -1; });
+    buttons[idx].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (push) { try { history.replaceState(null, '', '#' + name); } catch (e) {} }
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.target.closest('input, textarea, select') || e.altKey || e.ctrlKey || e.metaKey) return;
+    var idx = panels.findIndex(function (p) { return p.classList.contains('active'); });
+    if (e.key === 'ArrowRight') { show(names[Math.min(idx + 1, names.length - 1)], true); }
+    if (e.key === 'ArrowLeft') { show(names[Math.max(idx - 1, 0)], true); }
+  });
+  window.addEventListener('hashchange', function () { show(location.hash.slice(1), false); });
+  show(location.hash.slice(1), false);
+
+  var filter = document.getElementById('req-filter');
+  filter.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var f = b.getAttribute('data-f');
+    Array.prototype.forEach.call(filter.children, function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    Array.prototype.forEach.call(document.querySelectorAll('#req-table tbody tr'), function (r) {
+      r.style.display = (f === 'all' || r.getAttribute('data-s') === f) ? '' : 'none';
+    });
+  });
+
+  var root = document.documentElement, btn = document.getElementById('theme');
+  try { var saved = localStorage.getItem('hqs-theme'); if (saved) root.setAttribute('data-theme', saved); } catch (e) {}
+  btn.addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') === 'dark' || (!root.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = dark ? 'light' : 'dark'; root.setAttribute('data-theme', next);
+    try { localStorage.setItem('hqs-theme', next); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
