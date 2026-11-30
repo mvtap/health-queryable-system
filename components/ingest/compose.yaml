@@ -23,8 +23,11 @@ services:
     restart: "no"
 
   connect:
+    # Published image (amd64 and arm64, built by .github/workflows/publish-connector.yml): pulled when it exists, built from this folder when it
+    # does not (offline, not published yet). `up --build` always builds.
     build: .
-    image: hqs-connect:1.12.0
+    image: ghcr.io/mvtap/hqs-connect:1.12.0
+    pull_policy: missing
     depends_on:
       kafka:
         condition: service_healthy
