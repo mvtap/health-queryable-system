@@ -27,6 +27,44 @@
         "title": "Column",
         "type": "object"
       },
+      "DayRange": {
+        "properties": {
+          "basis": {
+            "description": "Always `user local day`.",
+            "title": "Basis",
+            "type": "string"
+          },
+          "first_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          }
+        },
+        "required": [
+          "basis",
+          "first_day",
+          "last_day"
+        ],
+        "title": "DayRange",
+        "type": "object"
+      },
       "Definition": {
         "properties": {
           "aggregation": {
@@ -71,6 +109,246 @@
           "detail"
         ],
         "title": "Error",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "MetricInfo": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "grain": {
+            "title": "Grain",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "unit",
+          "grain",
+          "description",
+          "rules"
+        ],
+        "title": "MetricInfo",
+        "type": "object"
+      },
+      "MetricQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "agg": {
+            "default": "avg",
+            "description": "How to combine the metric's values (one per user and day or night).",
+            "enum": [
+              "avg",
+              "min",
+              "max",
+              "sum",
+              "count",
+              "p50",
+              "p95"
+            ],
+            "title": "Agg",
+            "type": "string"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First local day, inclusive.",
+            "examples": [
+              "2026-10-01"
+            ],
+            "title": "From"
+          },
+          "group_by": {
+            "description": "Up to two of `user`, `day`, `week`, `month`. Empty gives one row.",
+            "items": {
+              "enum": [
+                "user",
+                "day",
+                "week",
+                "month"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Group By",
+            "type": "array"
+          },
+          "limit": {
+            "default": 100,
+            "description": "Most rows to return (1 to 1000).",
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "order": {
+            "default": "asc",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Order",
+            "type": "string"
+          },
+          "order_by": {
+            "default": "group",
+            "description": "Sort by the grouping columns, or by the value (top-N).",
+            "enum": [
+              "group",
+              "value"
+            ],
+            "title": "Order By",
+            "type": "string"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last local day, inclusive.",
+            "examples": [
+              "2026-10-31"
+            ],
+            "title": "To"
+          },
+          "users": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$",
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only these users; omit for all.",
+            "examples": [
+              [
+                "u0001"
+              ]
+            ],
+            "title": "Users"
+          }
+        },
+        "title": "MetricQuery",
+        "type": "object"
+      },
+      "MetricResponse": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/Column"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "day_range": {
+            "$ref": "#/components/schemas/DayRange"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/Definition"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/MetricInfo"
+          },
+          "row_count": {
+            "title": "Row Count",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "sql": {
+            "title": "Sql",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "no_data_in_range"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "values_used": {
+            "description": "How many metric values (user-days or nights) are behind the answer.",
+            "title": "Values Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "metric",
+          "columns",
+          "rows",
+          "row_count",
+          "truncated",
+          "values_used",
+          "day_range",
+          "definition",
+          "sql"
+        ],
+        "title": "MetricResponse",
         "type": "object"
       },
       "Query": {
@@ -363,6 +641,39 @@
         ],
         "title": "TimeRange",
         "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
       }
     }
   },
@@ -389,6 +700,178 @@
         "summary": "Is the service up",
         "tags": [
           "service"
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "list_metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MetricInfo"
+                  },
+                  "title": "Response List Metrics Metrics Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List the governed metrics",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
+    "/metrics/{name}": {
+      "get": {
+        "operationId": "describe_metric_metrics__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such metric."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Describe one governed metric",
+        "tags": [
+          "metrics"
+        ]
+      }
+    },
+    "/metrics/{name}/query": {
+      "post": {
+        "operationId": "query_metric_metrics__name__query_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetricQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such metric."
+          },
+          "422": {
+            "description": "Invalid request (unknown value, `from` after `to`, a date outside 1970-01-01 to 2100-01-01, an empty or malformed `users` list, a filter that does not fit the metric)."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Too many queries in flight; retry shortly."
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The data store rejected or failed the query."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The data store is down, or the data tables do not exist yet."
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The query took longer than the time limit."
+          }
+        },
+        "summary": "Query a governed metric by name",
+        "tags": [
+          "metrics"
         ]
       }
     },

@@ -1,0 +1,103 @@
+# Governed metrics, defined once and served by name (endpoint, MCP). Each reads the curated layer and returns one row per
+# user and local day: user_id, day, value, n. In the SQL, <<users>> and <<ev>> are filled from the request, <<p:name>> from
+# `params` and <<f:name>> from `fragments`; in descriptions and rules, {name} is filled from `params`.
+# The thresholds were measured on the generated data: docs/adr/0009-semantic-layer-and-mcp.md.
+params:
+  min_hr_samples: 30
+  resting_percentile: 0.05
+  min_wear_hours: 18
+  step_goal: 8000
+  awakening_s: 120
+  awakenings: 5
+  waso_s: 3600
+  efficiency: 0.85
+  short_sleep_s: 21600
+  min_recorded_s: 14400
+
+fragments:
+  sleep_nights: |
+    SELECT user_id, attrs.session_id AS sid,
+           max(local_ts + (attrs.end_ts - event_ts)) AS end_local,
+           count_if(attrs.stage = 'awake' AND value_clean >= <<p:awakening_s>>) AS wakeups,
+           sum(IF(attrs.stage = 'awake', value_clean, 0)) AS awake_s,
+           sum(IF(attrs.stage <> 'awake', value_clean, 0)) AS asleep_s
+    FROM lakehouse.curated.sleep_stage WHERE true <<ev>> <<users>> GROUP BY 1, 2
+
+metrics:
+  resting_hr:
+    title: Resting heart rate
+    unit: bpm
+    grain: one value per user and local day
+    description: >-
+      The {resting_pct}th percentile of the day's heart-rate samples while awake and outside workouts, for days with at least
+      {min_hr_samples} such samples. A sleep session belongs to the day it ends. Average it over days, users or weeks with `agg`.
+    rules: [curated readings only, sleep sessions and workouts excluded, 'at least {min_hr_samples} samples in the day']
+    sql: |
+      WITH sess AS (SELECT user_id, min(event_ts) AS s, max(attrs.end_ts) AS e
+                    FROM lakehouse.curated.sleep_stage WHERE true <<ev>> <<users>> GROUP BY user_id, attrs.session_id),
+           wk AS (SELECT user_id, event_ts AS s, attrs.end_ts AS e FROM lakehouse.curated.workout WHERE true <<ev>> <<users>>),
+           hr0 AS (SELECT user_id, event_ts, local_ts, value_clean FROM lakehouse.curated.heart_rate WHERE true <<ev>> <<users>>),
+           hr AS (SELECT * FROM hr0 h
+                  WHERE NOT EXISTS (SELECT 1 FROM sess x WHERE x.user_id = h.user_id AND h.event_ts >= x.s AND h.event_ts < x.e)
+                    AND NOT EXISTS (SELECT 1 FROM wk x WHERE x.user_id = h.user_id AND h.event_ts >= x.s AND h.event_ts < x.e))
+      SELECT user_id, CAST(local_ts AS date) AS day,
+             approx_percentile(CAST(value_clean AS double), <<p:resting_percentile>>) AS value, count(*) AS n
+      FROM hr GROUP BY 1, 2 HAVING count(*) >= <<p:min_hr_samples>>
+
+  disrupted_night:
+    title: Disrupted night
+    unit: count
+    grain: one value per user and night (the local day the sleep ends); 1 if disrupted, else 0
+    description: >-
+      A night is disrupted if it has {awakenings} or more awakenings of at least {awakening_min} minutes, or more than
+      {waso_min} minutes awake, or sleep efficiency under {efficiency_pct}%, or less than {short_sleep_h} hours asleep. Nights with under
+      {min_recorded_h} hours asleep recorded are left out.
+      Use `sum` for the number of disrupted nights (rank users with `group_by: user`, `order_by: value`) and `avg`
+      for the share of nights.
+    rules: [curated readings only, 'nights with under {min_recorded_h} h asleep recorded excluded']
+    sql: |
+      WITH s AS (<<f:sleep_nights>>)
+      SELECT user_id, CAST(end_local AS date) AS day,
+             IF(wakeups >= <<p:awakenings>> OR awake_s > <<p:waso_s>> OR 1.0 * asleep_s / (asleep_s + awake_s) < <<p:efficiency>>
+                OR asleep_s < <<p:short_sleep_s>>, 1, 0) AS value, 1 AS n
+      FROM s WHERE asleep_s >= <<p:min_recorded_s>>
+
+  night_wakeups:
+    title: Awakenings per night
+    unit: count
+    grain: one value per user and night
+    description: >-
+      The number of awakenings (awake segments of at least {awakening_min} minutes) in the night. Average it for "mean wake-ups per
+      night"; same exclusions as `disrupted_night`.
+    rules: [curated readings only, 'nights with under {min_recorded_h} h asleep recorded excluded']
+    sql: |
+      WITH s AS (<<f:sleep_nights>>)
+      SELECT user_id, CAST(end_local AS date) AS day, wakeups AS value, 1 AS n FROM s WHERE asleep_s >= <<p:min_recorded_s>>
+
+  coverage:
+    title: Heart-rate coverage
+    unit: share of hours
+    grain: one value per user and local day (0 to 1)
+    description: >-
+      The share of the day's 24 hours with at least one heart-rate reading. Use it to qualify other answers: a low
+      value means the device was off for much of the day.
+    rules: [curated readings only]
+    sql: |
+      SELECT user_id, CAST(local_ts AS date) AS day, count(DISTINCT date_trunc('hour', local_ts)) / 24.0 AS value, 1 AS n
+      FROM lakehouse.curated.heart_rate WHERE true <<ev>> <<users>> GROUP BY 1, 2
+
+  step_goal_day:
+    title: Step-goal day
+    unit: count
+    grain: one value per user and local day; 1 if the day reached the goal, else 0
+    description: >-
+      A day with at least {step_goal:,} steps, counted only on days with enough wear time (heart-rate data in at least
+      {min_wear_hours} of the 24 hours). Use `avg` for the share of days over the goal and `sum` for the number of days.
+    rules: [curated readings only, 'days with heart-rate data in under {min_wear_hours} hours excluded']
+    sql: |
+      WITH st AS (SELECT user_id, CAST(local_ts AS date) AS day, sum(value_clean) AS steps
+                  FROM lakehouse.curated.steps WHERE true <<ev>> <<users>> GROUP BY 1, 2),
+           w AS (SELECT user_id, CAST(local_ts AS date) AS day, count(DISTINCT date_trunc('hour', local_ts)) AS hrs
+                 FROM lakehouse.curated.heart_rate WHERE true <<ev>> <<users>> GROUP BY 1, 2)
+      SELECT st.user_id, st.day, IF(st.steps >= <<p:step_goal>>, 1, 0) AS value, 1 AS n
+      FROM st JOIN w ON st.user_id = w.user_id AND st.day = w.day WHERE w.hrs >= <<p:min_wear_hours>>

@@ -14,6 +14,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from . import semantic
+from .semantic import METRICS
 from .sql import AGGS, GROUPS, UNITS, build
 
 log = logging.getLogger("uvicorn.error")
@@ -100,6 +102,68 @@ class Definition(BaseModel):
     rules: list[str] = Field(description="The quality rules applied to this answer.")
 
 
+class MetricQuery(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    agg: Literal[tuple(AGGS)] = Field(  # type: ignore[valid-type]
+        default="avg", description="How to combine the metric's values (one per user and day or night).")
+    group_by: list[Literal[tuple(semantic.GROUPS)]] = Field(  # type: ignore[valid-type]
+        default_factory=list, max_length=2, description="Up to two of `user`, `day`, `week`, `month`. Empty gives one row.")
+    users: list[Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,32}$")]] | None = Field(
+        default=None, min_length=1, max_length=1000, examples=[["u0001"]], description="Only these users; omit for all.")
+    from_: date | None = Field(default=None, alias="from", ge=MIN_DAY, le=MAX_DAY, examples=["2026-10-01"],
+                               description="First local day, inclusive.")
+    to: date | None = Field(default=None, ge=MIN_DAY, le=MAX_DAY, examples=["2026-10-31"], description="Last local day, inclusive.")
+    order_by: Literal["group", "value"] = Field(default="group", description="Sort by the grouping columns, or by the value (top-N).")
+    order: Literal["asc", "desc"] = Field(default="asc")
+    limit: int = Field(default=100, ge=1, le=MAX_ROWS, description=f"Most rows to return (1 to {MAX_ROWS}).")
+
+    @model_validator(mode="after")
+    def check(self):
+        if self.from_ and self.to and self.from_ > self.to:
+            raise ValueError("'from' must not be after 'to'")
+        if len(set(self.group_by)) != len(self.group_by):
+            raise ValueError("group_by has a repeated value")
+        return self
+
+
+class MetricInfo(BaseModel):
+    name: str
+    title: str
+    unit: str
+    grain: str
+    description: str
+    rules: list[str]
+
+
+class DayRange(BaseModel):
+    basis: str = Field(description="Always `user local day`.")
+    first_day: str | None
+    last_day: str | None
+
+
+class MetricResponse(BaseModel):
+    status: Literal["ok", "no_data_in_range"]
+    metric: MetricInfo
+    columns: list[Column]
+    rows: list[dict[str, Any]]
+    row_count: int
+    truncated: bool
+    values_used: int = Field(description="How many metric values (user-days or nights) are behind the answer.")
+    day_range: DayRange
+    definition: Definition
+    sql: str
+
+
+def info(name):
+    m = METRICS[name]
+    description, rules = semantic.shown(name)
+    return {"name": name, "title": m["title"], "unit": m["unit"], "grain": m["grain"], "description": description, "rules": rules}
+
+
+metric_sql = semantic.build
+
+
 class QueryResponse(BaseModel):
     status: Literal["ok", "no_data_in_range"] = Field(
         description="`no_data_in_range` means no readings matched the filters, which is different from a result of zero.")
@@ -145,10 +209,9 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/query", response_model=QueryResponse, responses=ERRORS, tags=["query"],
-          summary="Run a structured query over the health data")
-def query(q: Annotated[Query, Body(openapi_examples=EXAMPLES)]):
-    sql, params, notes = build(q)
+def run(sql, params, limit):
+    """Runs one statement on Trino within the time limit and the concurrency cap. Returns (names, rows, n, first, last, truncated)
+    or an error response. The last four columns are the same on every row: present (null when no group had rows), then the coverage."""
     rid = uuid.uuid4().hex[:8]  # logged with every failure and returned in X-Request-Id
 
     def fail(status, error, detail):
@@ -173,20 +236,67 @@ def query(q: Annotated[Query, Body(openapi_examples=EXAMPLES)]):
         return fail(503, "unavailable", "the data store is not reachable")
     finally:
         slots.release()
-    # the last four columns are the same on every row: present (null when no group had rows), then the coverage
     _, n, first, last = rows[0][-4:]
     rows = [r[:-4] for r in rows if r[-4] is not None]
-    truncated = len(rows) > q.limit
+    return names, rows[:limit], n, first, last, len(rows) > limit
+
+
+@app.post("/query", response_model=QueryResponse, responses=ERRORS, tags=["query"],
+          summary="Run a structured query over the health data")
+def query(q: Annotated[Query, Body(openapi_examples=EXAMPLES)]):
+    sql, params, notes = build(q)
+    out = run(sql, params, q.limit)
+    if isinstance(out, JSONResponse):
+        return out
+    names, rows, n, first, last, truncated = out
     unit = "count" if q.agg == "count" else UNITS[q.metric]
     return jsonable_encoder({
         "status": "ok" if n else "no_data_in_range",  # "no readings in this range" is not the same as a result of zero
         "columns": [{"name": c, "unit": unit if c == "value" else None} for c in names],
-        "rows": [dict(zip(names, r)) for r in rows[: q.limit]],
-        "row_count": min(len(rows), q.limit),
+        "rows": [dict(zip(names, r)) for r in rows],
+        "row_count": len(rows),
         "truncated": truncated,
         "readings_used": n,
         "time_range": {"basis": "user local time", "first_reading": first, "last_reading": last},
         "definition": {"metric": q.metric, "aggregation": q.agg, "rules": notes},
+        "sql": sql,
+    })
+
+
+@app.get("/metrics", response_model=list[MetricInfo], tags=["metrics"], summary="List the governed metrics")
+def list_metrics():
+    return [info(name) for name in METRICS]
+
+
+@app.get("/metrics/{name}", response_model=MetricInfo, tags=["metrics"], summary="Describe one governed metric",
+         responses={404: {"model": Error, "description": "No such metric."}})
+def describe_metric(name: str):
+    if name not in METRICS:
+        return JSONResponse(status_code=404, content={"error": "not_found", "detail": f"no metric '{name}'"})
+    return info(name)
+
+
+@app.post("/metrics/{name}/query", response_model=MetricResponse, responses={**ERRORS, 404: {"model": Error, "description": "No such metric."}},
+          tags=["metrics"], summary="Query a governed metric by name")
+def query_metric(name: str, q: MetricQuery):
+    if name not in METRICS:
+        return JSONResponse(status_code=404, content={"error": "not_found", "detail": f"no metric '{name}'"})
+    sql, params, notes = metric_sql(name, q)
+    out = run(sql, params, q.limit)
+    if isinstance(out, JSONResponse):
+        return out
+    names, rows, n, first, last, truncated = out
+    unit = "count" if q.agg == "count" else METRICS[name]["unit"]
+    return jsonable_encoder({
+        "status": "ok" if n else "no_data_in_range",
+        "metric": info(name),
+        "columns": [{"name": c, "unit": unit if c == "value" else None} for c in names],
+        "rows": [dict(zip(names, r)) for r in rows],
+        "row_count": len(rows),
+        "truncated": truncated,
+        "values_used": n,
+        "day_range": {"basis": "user local day", "first_day": first, "last_day": last},
+        "definition": {"metric": name, "aggregation": q.agg, "rules": notes},
         "sql": sql,
     })
 
