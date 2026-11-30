@@ -9,16 +9,19 @@ How the requirements below ended up. **Done** = built and tested; **partial** = 
 
 | Requirement | Status | Note |
 |---|---|---|
-| FR-N1 to N7 (natural-language layer, Bonus 2) | not built | designed in the README's "two more weeks", not implemented; so are FR-N8 to N13 |
-| FR-S3 (coverage per user per day) | not built | the endpoint can count readings per day, which is a proxy |
-| FR-S2 (the reference questions) | partial | what the structured endpoint answers is in the README table; the rest needs governed metric definitions (FR-S5, FR-S6, not built) |
+| FR-N1 (plain-language question, sentence answer plus SQL and rows) | partial | the system has no text route; an MCP client's model asks the governed metrics and writes the sentence, and the tool answer carries the SQL and rows ([ADR 0009](adr/0009-semantic-layer-and-mcp.md)) |
+| FR-N2, FR-N5 (units, range, counts, sparse data) | partial | every metric answer states unit, day range, values behind it and rules, and `no_data_in_range` for no data; the "as of" anchor for relative dates is chosen by the client, not defined by us |
+| FR-N6, N7, N8, N9, N10, N11, N12 (refusals, clarification, determinism, logging, evaluation set) | not built | they depend on the client's model; nothing here enforces or tests them |
+| FR-N3, FR-N4, FR-N13 | done | the model never writes SQL, only picks a metric and filters; the endpoint works without any model; the model is bounded to the metrics |
+| FR-S3, FR-S5, FR-S2 (coverage, shared definitions, reference questions) | partial | five governed metrics, including `coverage`, used by the endpoint and the MCP server; questions 1, 2, 3, 6 and 9 are answered, 4, 5, 7, 8 and 10 are not (README table) |
+| FR-S6 (a semantic layer with entities and relationships) | partial | governed metrics only; no entity or relationship model |
 | FR-I2 (re-ingest changes no aggregate) | partial | de-duplication is done in the curated layer by a Flink job whose state is in memory (7 days): a re-send after a restart or after 7 days is not dropped |
 | FR-E2 (time range with optional time zone) | partial | days are local through each event's reported offset; there is no per-request named time zone |
 | FR-G8 (imperfections) | partial | all of them except users who change time zone |
 | FR-S4 (day, night, week, month in local time) | partial | day, week and month; no night or hour-of-day grouping |
 | FR-P4 (healthchecks, structured logs, restart recovery) | partial | healthchecks and retries yes; no structured logs; recovery from a restart is tested for Polaris, Trino, the sink and replay, not for Flink |
 | FR-P5 (defaults, amd64 and arm64) | partial | defaults and documented ports yes; the arm64 images were not tested |
-| FR-P6 (ADRs) | partial | ADRs 0001-0008; the natural-language model and the governance approach are not written |
+| FR-P6 (ADRs) | partial | ADRs 0001-0009; the governance approach (OPA or not) is not written |
 | FR-E7 (own-data scoping, small cohorts) | not built | |
 | FR-E8 (under 2 s) | not measured | |
 | FR-C3 (message validation, dead-letter queue) | not built | malformed messages are skipped and logged |
@@ -28,7 +31,7 @@ How the requirements below ended up. **Done** = built and tested; **partial** = 
 
 ## 1. Scope
 
-- Core + Bonus 1 (query endpoint) + Bonus 2 (natural-language layer). As submitted, Bonus 2 is not built: see "Status at submission".
+- Core + Bonus 1 (query endpoint) + Bonus 2 (natural-language layer). As submitted, Bonus 2 is built as a semantic layer plus an MCP server, with no model inside the system: see "Status at submission" and ADR 0009.
 - Metrics: **heart rate, steps, sleep stages, workouts**. SpO2 and weight are out (YAGNI).
 - Data: synthetic, seeded and reproducible. The generator defaults to 100 users and 31 days from 2026-10-01 (the October window of the spec's example question, with the 25 Oct DST change); the compose stack starts 20 users and 14 days so that it boots and fills quickly (ADR 0006).
 - Data is fully synthetic. No real PII.
@@ -134,13 +137,13 @@ How the requirements below ended up. **Done** = built and tested; **partial** = 
 ## 8. Metric definitions (initial, to be frozen in an ADR)
 
 - **Local day:** calendar day in the user's local timezone.
-- **Resting HR (per user per local day):** 5th percentile of HR samples while awake, outside workouts, requiring at least N samples (N not defined: the metric is not built). Day-to-day noise ~2-3 bpm. `[DA][HE]`
+- **Resting HR (per user per local day):** 5th percentile of HR samples while awake, outside workouts, requiring at least N samples (N = 30, measured: the minimum on the generated data is 74). Day-to-day noise ~2-3 bpm. `[DA][HE]`
 - **"Last week":** the 7 complete local days before the dataset's "as of" date (default: dataset end).
 - **Sleep efficiency:** asleep time / time in bed. `[HE]`
 - **Disrupted night:** any of ≥5 awakenings of ≥2 min, WASO >60 min, efficiency <85%, total sleep <6 h. Nights with <4 h recorded are excluded from ranking. `[HE][DA]`
 - **Disruption ranking (period):** mean wake-ups per night (tie-break: total WASO), nights counted reported. `[DA]`
 - **Step goal day:** ≥8,000 steps, only on days with enough wear time. `[DA][BA]`
-- **Active wearer / coverage:** share of hours in a day with HR data; threshold X not defined: the metric is not built. `[BA]`
+- **Active wearer / coverage:** share of hours in a day with HR data; threshold X = 18 hours for an active day (measured minimum: 23). `[BA]`
 - **Attribution:** a sleep session belongs to the wake-up date. `[HE]`
 
 ## 9. Reference questions (acceptance set and NL eval set)
@@ -167,4 +170,4 @@ Resolved: the generator's default window is 31 days from 2026-10-01; the compose
 
 1. **User scoping (FR-E7):** kept as SHOULD unless the owner drops it.
 2. **NL determinism (FR-N9):** kept as SHOULD (best effort) unless the owner makes it MUST.
-3. **Thresholds** N (min. HR samples for a resting HR) and X (min. hours of data for an active day): not defined, because the resting-HR and coverage metrics are not built (they need the semantic layer).
+3. **Thresholds** N = 30 (samples for a resting heart rate) and X = 18 (hours of data for an active day): set, measured on the generated data ([ADR 0009](adr/0009-semantic-layer-and-mcp.md)).

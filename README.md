@@ -4,9 +4,9 @@ A small end-to-end data platform for **made-up** smartwatch data (heart rate, st
 
 It is a take-home for the assignment "AI-Queryable Health Data System": the core (generate, ingest, store, query, `docker compose up`, this README) plus its two optional parts, **Bonus 1** (an HTTP query endpoint) and **Bonus 2** (a natural-language layer on top of it).
 
-**What is built:** a seeded event generator; streaming ingestion; three layers (raw, curated, quarantine) on Iceberg; Trino; a documented query endpoint (Bonus 1). **What is not:** the natural-language layer (Bonus 2) and enforced governance. See [Known limits](#known-limits) and [If I had two more weeks](#if-i-had-two-more-weeks).
+**What is built:** a seeded event generator; streaming ingestion; three layers (raw, curated, quarantine) on Iceberg; Trino; a documented query endpoint (Bonus 1); a small semantic layer of governed metrics and an MCP server, so a model can answer natural-language questions through them (Bonus 2, built differently from the spec's wording: see [Governed metrics and the MCP server](#governed-metrics-and-the-mcp-server)). **What is not:** a model inside the system that turns text into SQL, and enforced governance. See [Known limits](#known-limits) and [If I had two more weeks](#if-i-had-two-more-weeks).
 
-**Where I went deep:** the data contract. The table definitions and the Flink job that cleans the data are *generated* from one contract file, so a data-quality rule is written once. See [Where I went deep](#where-i-went-deep-the-data-contract-drives-the-pipeline).
+**Where I went deep:** the data contract, and, smaller, the governed metrics on top of it. The table definitions and the Flink job that cleans the data are *generated* from one contract file, so a data-quality rule is written once. See [Where I went deep](#where-i-went-deep-the-data-contract-drives-the-pipeline).
 
 ### Words used here
 
@@ -48,7 +48,7 @@ Query the tables with the Trino CLI (`docker compose exec trino trino`, then `SH
 |---|---|---|
 | `scripts/smoke.sh` | the documented path: `docker compose up` → data in raw, curated and quarantine → the endpoint agrees with the tables | Docker, a few minutes |
 | `scripts/test-generator.sh` | the generator and the data contract (valid ODCS, every event valid against it, generated files up to date, every column classified) | Docker |
-| `components/<name>/test.sh` | one component in isolation (`seaweedfs`, `polaris`, `trino`, `kafka`, `ingest`, `flink`, `api`) | Docker; `polaris`, `trino`, `seaweedfs` and `kafka` use the default ports, so stop the main stack first |
+| `components/<name>/test.sh` | one component in isolation (`seaweedfs`, `polaris`, `trino`, `kafka`, `ingest`, `flink`, `api`; the `api` test also covers the governed metrics and the MCP server) | Docker; `polaris`, `trino`, `seaweedfs` and `kafka` use the default ports, so stop the main stack first |
 
 A GitHub Actions workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `scripts/test-generator.sh` on every push; it is written but has not been run on GitHub yet. The full smoke test needs the whole stack, so it is run locally ([output of the smoke test](docs/smoke-output.txt)).
 
@@ -162,18 +162,40 @@ A real answer, to the first request with `to` set to `2026-10-02` (from [docs/sm
 
 Filters: `users`, `from`, `to`, `workout_type`, `sleep_stage`. Layer: `curated` (default), `quarantine` or `all`; the raw layer is not offered (it has none of the rules applied, for engineers, through Trino). Aggregations: `avg`, `min`, `max`, `sum`, `count`, `p50`, `p95`. Grouping: `user`, `day`, `week`, `month`, `reason`. Bad input, and fields the endpoint does not know, get a 422; too many queries in flight a 429; a query over 20 s a 504; the data tables not there yet, or the store unreachable, a 503; any other store failure a 502. `status: no_data_in_range` tells "no readings" apart from a result. "Read-only" here means the endpoint only builds `SELECT`s with bound values; Trino itself has no access control yet.
 
+### Governed metrics and the MCP server
+
+Questions such as "average resting heart rate" or "most disrupted sleep" need definitions, so they are defined once, in [`components/api/app/metrics.yaml`](components/api/app/metrics.yaml): `resting_hr`, `disrupted_night`, `night_wakeups`, `coverage` and `step_goal_day`. Each metric is one value per user and local day (or night), computed from the curated layer, with its unit, grain, rules and thresholds written next to the SQL. The endpoint serves them by name (`GET /metrics`, `GET /metrics/{name}`, `POST /metrics/{name}/query`) and every answer says the unit, how many values it rests on, the day range, the rules and the SQL.
+
+```bash
+# the five users with the most disrupted nights in October
+curl -s -X POST localhost:8000/metrics/disrupted_night/query -H 'Content-Type: application/json' \
+  -d '{"agg":"sum","group_by":["user"],"order_by":"value","order":"desc","limit":5,"from":"2026-10-01","to":"2026-10-31"}'
+```
+
+The thresholds were measured on the generated data, not guessed: a resting heart rate needs 30 awake samples outside sleep and workouts (the minimum on the data is 74), a step-goal day needs heart-rate data in 18 of 24 hours (the minimum is 23), and a night is disrupted by 5 awakenings, over 60 min awake, efficiency under 85% or under 6 h asleep, which flags 14.6% of nights, inside the generator's 10 to 15% target. On this data the first two exclude no day that has data (device-off gaps are whole days with no readings, which are absent from the answers); they are guards. See [ADR 0009](docs/adr/0009-semantic-layer-and-mcp.md).
+
+**The MCP server** ([`components/mcp`](components/mcp)) exposes four tools, `data_range`, `list_metrics`, `describe_metric` and `query_metric`, and a [guide](components/mcp/guide.md) for the model (the steps, question-to-call examples, what to say when the data does not support an answer, no medical advice), over streamable HTTP at `http://127.0.0.1:8001/mcp`. It only calls the endpoint, so a model picks a metric and filters and never writes SQL. It is optional, to keep the default boot unchanged:
+
+```bash
+docker compose --profile mcp up -d mcp                                    # with the stack running
+claude mcp add --transport http health-metrics http://127.0.0.1:8001/mcp   # Claude Code; other MCP clients take the same URL
+```
+
+Verified: the endpoint test drives the server with the MCP SDK's client (tool list, the guide, the same number as the endpoint, a tool error for an unknown metric), and Claude Code used it to answer "which users had the most disrupted sleep in October?", including noting that the data only covers 1 to 14 October. Not verified: other clients and local models (a small model may pick the wrong metric). No authentication, like the rest of the stack: loopback only, read-only.
+
 ### The reference questions
 
-The spec's questions need governed metric definitions (resting heart rate, a disrupted night, coverage) that live in a semantic layer, which is not built. What the structured endpoint answers today:
+The metrics above answer part of the spec's questions; the rest need an hour-of-day grouping or more definitions. The structured endpoint and the metrics together:
 
 | Reference question ([requirements](docs/requirements.md), section 9) | Today |
 |---|---|
-| 3. Daily steps for a user | yes (`sum`, `group_by: day`, `users`); the share of days over 8,000 is not computed |
+| 1. Average resting heart rate (one user, and population) | yes: `resting_hr`, `avg`, with the `from` and `to` of "last week" (the client picks the dates) |
+| 2. Most disrupted sleep in October | yes: `disrupted_night`, `sum`, `group_by: user`, ranked; `night_wakeups` for the mean number of awakenings |
+| 3. Daily steps for a user, and % of days over 8,000 | yes: `steps` (`sum`, by day) and `step_goal_day` (`avg`) |
 | 6. Workouts per week and mean duration by type | yes (`count` / `avg`, `workout_type`, `group_by: week`); "users with 3 or more a week" no |
-| 2. Most disrupted sleep | a proxy only: awake segments per user (`sleep_stage: awake`, `count`, `group_by: user`); not the defined metric |
-| 9. Data coverage per user per day | a proxy only: readings per day; not the share of hours with data |
-| 1, 4, 5, 7, 8, 10 (resting heart rate, efficiency, week-over-week change, zones, short sleep versus resting rate, day versus night) | no: they need a defined metric or an hour-of-day grouping |
-| 11. Vague or unanswerable | no natural-language layer |
+| 9. Data coverage per user per day | yes: `coverage` (share of the day's 24 hours with heart-rate data) |
+| 4, 5, 7, 8, 10 (efficiency and deep+REM share, week-over-week resting-rate change, zones, short sleep versus resting rate, day versus night) | no: they need more definitions or an hour-of-day grouping |
+| 11. Vague or unanswerable | left to the client's model; the answer says `no_data_in_range` and an unknown metric is an error, but no test runs a model on these |
 
 ## Key decisions and tradeoffs
 
@@ -189,6 +211,7 @@ Each decision has an ADR with the options compared, the strongest dissent, and w
 | Generator volume, realism and imperfections | defensible defaults, spec-sized runs through flags | [0006](docs/adr/0006-synthetic-data-volume-and-realism.md) |
 | Storage layout: Iceberg, partitioning, one bucket | raw by arrival, curated by event day | [0007](docs/adr/0007-storage-layout.md) |
 | ODCS as the contract format | a standard that tooling and people already read | [0008](docs/adr/0008-data-contract-odcs.md) |
+| A semantic layer and an MCP server, not NL-to-SQL with a bundled model | the model picks a metric, never writes SQL; nothing heavy or paid to run | [0009](docs/adr/0009-semantic-layer-and-mcp.md) |
 
 **Standards over home-grown.** The contract follows ODCS rather than an ad-hoc schema. ODCS describes datasets, not what to do when a rule fails, so the cleaning metadata (`dqFlag`, `cleanAction`, `predicate`, `set`) lives in `customProperties`: our extension, not part of the standard. Only rules that carry it are applied.
 
@@ -196,7 +219,7 @@ Each decision has an ADR with the options compared, the strongest dissent, and w
 
 ### The smallest variant
 
-For this data (about 91,000 events, a few MB of Parquet) the stack is heavy: 17 services (12 of them stay running) and about 5.6 GB. The smallest thing that meets the core is a script that writes micro-batches to Iceberg with PyIceberg, plus one engine and one endpoint, in three or four containers. I kept the larger stack because streaming ingestion and a contract-driven curated layer are what I wanted to show, and because the topic lets raw and curated fail independently. The ADRs name the fallbacks and what would trigger them: a PyIceberg consumer instead of the connector (ADR 0004), and the same generated rules run as a scheduled Trino job instead of Flink (ADR 0005).
+For this data (about 91,000 events, a few MB of Parquet) the stack is heavy: 18 services (12 of them stay running, plus the optional MCP server) and about 5.6 GB. The smallest thing that meets the core is a script that writes micro-batches to Iceberg with PyIceberg, plus one engine and one endpoint, in three or four containers. I kept the larger stack because streaming ingestion and a contract-driven curated layer are what I wanted to show, and because the topic lets raw and curated fail independently. The ADRs name the fallbacks and what would trigger them: a PyIceberg consumer instead of the connector (ADR 0004), and the same generated rules run as a scheduled Trino job instead of Flink (ADR 0005).
 
 ## Known limits
 
@@ -207,7 +230,7 @@ For this data (about 91,000 events, a few MB of Parquet) the stack is heavy: 17 
 - **No retention or erasure design.** Kafka keeps its default retention; Iceberg keeps its snapshots; there is no compaction or snapshot expiry yet (the 60 s commits make small files).
 - **Concurrent writers need retries.** The sink and Flink commit to Polaris at the same time and its serializable transactions sometimes fail; Polaris is configured to retry and the setup container restarts a failed sink task. This held in our runs, but it has no stress test.
 - **A contract change needs `docker compose down -v`**: `CREATE TABLE IF NOT EXISTS` never alters existing tables.
-- **Not done:** the natural-language layer (Bonus 2), the semantic layer and governed metrics, coverage and data-quality counters as queries, per-request timezone, the optional read-only SQL route.
+- **Not done:** a model inside the system that turns text into SQL (the MCP route needs a client with a model), more metrics (efficiency, zones, week-over-week change, hour-of-day grouping), data-quality counters as queries, per-request timezone, the optional read-only SQL route. The metric thresholds are ours, measured on synthetic data.
 
 ## AI usage
 
@@ -233,8 +256,9 @@ I used Claude Code throughout, with sub-agents playing roles (reviewer, security
 
 In order of risk and value:
 
-1. **A semantic layer with governed metrics, and the natural-language layer on top.** Resting heart rate, disrupted night, coverage and step-goal days defined once, so the endpoint and a model answer the spec's questions the same way; the model would generate SQL only against that layer, behind a `SELECT`-only validator with time and row limits, with the reference questions as the evaluation set and a local-model option so nothing paid is required.
-2. **Durable streaming state and a dead-letter queue.** Checkpoints and de-duplication state on object storage, a crash-test suite for the sink and the job, and per-message contract validation with a dead-letter queue (FR-C3).
-3. **Enforced governance.** Trino access control through OPA with identity passed from the endpoint; per-layer buckets with per-role credentials; own-data scoping and small-cohort suppression using the contract's `minCohortSize` and `ownerKey`; an audit log kept outside the lake; retention per layer and an erasure design (Iceberg snapshot expiry and file rewrite, Kafka retention matched to it); rule-level lineage (rule id and version per flag).
-4. **A time-aware spike rule** (a centred comparison that understands a workout start), measured the same way.
-5. **Operations:** compaction and snapshot expiry, CI that also runs `scripts/smoke.sh` (a larger runner), pinned image digests, TLS and real authentication.
+1. **More metrics, and a measured natural-language evaluation.** Sleep efficiency, heart-rate zones, week-over-week change and an hour-of-day grouping so day versus night works; then the reference questions run through a model, with the answers compared to hand-written SQL to measure how often a model picks the right metric, and a local-model option tried the same way. If a text-in route inside the endpoint is wanted, the model would generate SQL only against the metrics, behind a `SELECT`-only validator with time and row limits.
+2. **A semantic engine instead of my small one.** `metrics.yaml` and `semantic.py` are about 180 lines of my own; an open-source semantic layer such as Cube Core (cubes, measures, dimensions and joins, with caching, pre-aggregations and access control) would carry the same definitions and add what I did not build, such as entity relationships and per-user scoping. I would first check how well it works with Trino and with the two-step metrics here (a value per user and day, then an aggregate), and whether the definitions can follow the Apache Ossie format once that is stable (an incubating draft today), with its compliance suite as the test.
+3. **Durable streaming state and a dead-letter queue.** Checkpoints and de-duplication state on object storage, a crash-test suite for the sink and the job, and per-message contract validation with a dead-letter queue (FR-C3).
+4. **Enforced governance.** Trino access control through OPA with identity passed from the endpoint; per-layer buckets with per-role credentials; own-data scoping and small-cohort suppression using the contract's `minCohortSize` and `ownerKey`; an audit log kept outside the lake; retention per layer and an erasure design (Iceberg snapshot expiry and file rewrite, Kafka retention matched to it); rule-level lineage (rule id and version per flag).
+5. **A time-aware spike rule** (a centred comparison that understands a workout start), measured the same way.
+6. **Operations:** compaction and snapshot expiry, CI that also runs `scripts/smoke.sh` (a larger runner), pinned image digests, TLS and real authentication.

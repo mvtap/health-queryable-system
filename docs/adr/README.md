@@ -12,5 +12,6 @@ Short records of the decisions that shape the system: context, options, decision
 | [0006](0006-synthetic-data-volume-and-realism.md) | Synthetic data: a small default volume, a seeded generator with documented imperfections | accepted |
 | [0007](0007-storage-layout.md) | Storage layout: Iceberg tables, one namespace per layer, one table per metric, partitioned by day | accepted |
 | [0008](0008-data-contract-odcs.md) | The data contract is written in ODCS, with our own metadata for cleaning actions | accepted |
+| [0009](0009-semantic-layer-and-mcp.md) | A small semantic layer and an MCP server, instead of an NL-to-SQL layer with a bundled model | accepted |
 
-Still to write (FR-P6): NL model, governance approach (OPA or not).
+Still to write (FR-P6): governance approach (OPA or not).
