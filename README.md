@@ -85,7 +85,7 @@ flowchart LR
 | **curated** | one row per event, only readings that passed the contract's rules; errors that follow from the row itself corrected; `value_raw` next to `value_clean`, `dq_flags`, `contract_version`, `curated_at` | UTC day of the event | the endpoint |
 | **quarantine** | rows no rule can fix, with the rules that fired | UTC day of the event | the endpoint, on request (`layer`) |
 
-Raw is partitioned by arrival so a late event lands in today's partition and past partitions never change: a downstream job can process a closed day safely. Details and alternatives are in the [ADRs](docs/adr/README.md).
+Raw is partitioned by arrival so a late event lands in today's partition and past partitions never change: a downstream job can process a closed day safely. The three layers have the same columns, so the endpoint can combine curated and quarantine (`layer: all`). One consequence: `quality` is what the device reported (`ok` or `suspect`), and in curated it is always `ok`, because suspect readings go to quarantine; it stays there only to keep one schema. `dq_flags` is the column that varies: the rules that fired without rejecting the row (`late`, `duration_corrected`, `hr_swapped`), empty when none did. Details and alternatives are in the [ADRs](docs/adr/README.md).
 
 ## Where I went deep: the data contract drives the pipeline
 
