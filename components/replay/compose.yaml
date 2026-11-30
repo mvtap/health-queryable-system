@@ -21,6 +21,9 @@ services:
       GEN_DAYS: ${GEN_DAYS:-14}
       GEN_START: ${GEN_START:-2026-10-01}
       GEN_SEED: ${GEN_SEED:-42}
+      GEN_FIRST_USER: ${GEN_FIRST_USER:-1}
+      REPLAY_APPEND: ${REPLAY_APPEND:-0}
+      REPLAY_RATE: ${REPLAY_RATE:-0}
     volumes:
       - replay-state:/state
     restart: "no"

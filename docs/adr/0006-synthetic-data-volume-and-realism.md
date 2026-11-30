@@ -43,7 +43,7 @@ Delivery:
 
 | Option | For | Against |
 |---|---|---|
-| **Generate at start and replay once into Kafka** | No data in the repository; same code path as a live producer (keyed by user); deterministic; one start command | A one-shot backfill, not a live stream; ingest timestamps are simulated, not real arrival times |
+| **Generate at start and replay once into Kafka** | No data in the repository; same code path as a live producer (keyed by user); deterministic; one start command | A one-shot backfill (`scripts/device.sh` adds a paced device, a new user, to a running stack), not a live stream; ingest timestamps are simulated, not real arrival times |
 | Commit a generated file and load it | No generation at start | Large file in the repository; hides how the data was made |
 | A generator that keeps emitting | Closer to a live system | A moving target for tests and for the evaluator's results; the replay is enough for the pipeline to be exercised |
 

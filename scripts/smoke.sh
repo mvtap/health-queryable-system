@@ -87,6 +87,22 @@ expect "$(t "SELECT count(*) FROM lakehouse.information_schema.columns WHERE tab
 VER=$(sed -n 's/^version: *//p' contracts/health_events.odcs.yaml | head -1)
 expect "$(t "SELECT count(*) FROM lakehouse.curated.heart_rate WHERE contract_version <> '$VER'")" 0 "curated rows carry contract version $VER"
 
+# a new device sends more data to the running stack, one event at a time (scripts/device.sh): it reaches raw, curated and the endpoint
+scripts/device.sh --rate 0 --days 1 > /tmp/device.out 2>&1 || fail "scripts/device.sh failed: $(tail -3 /tmp/device.out)"
+NEW=$(sed -n 's/^new device \(u[0-9]*\).*/\1/p' /tmp/device.out)
+HRSENT=$(sed -n 's/.*REPLAY_DONE .*heart_rate=\([0-9]*\).*/\1/p' /tmp/device.out | tail -1)
+[ -n "$NEW" ] && [ -n "$HRSENT" ] || fail "could not read the device run: $(cat /tmp/device.out)"
+for _ in $(seq 1 60); do
+  RAW=$(t "SELECT count(*) FROM lakehouse.raw.heart_rate WHERE user_id = '$NEW'")
+  DIST=$(t "SELECT count(DISTINCT event_id) FROM lakehouse.raw.heart_rate WHERE user_id = '$NEW'")
+  CUR=$(t "SELECT count(*) FROM lakehouse.curated.heart_rate WHERE user_id = '$NEW'")
+  QUA=$(t "SELECT count(*) FROM lakehouse.quarantine.heart_rate WHERE user_id = '$NEW'")
+  [ "$RAW" = "$HRSENT" ] && [ "$((CUR + QUA))" = "$DIST" ] && break
+  sleep 5
+done
+expect "$RAW $((CUR + QUA))" "$HRSENT $DIST" "device $NEW: every heart-rate event in raw, each distinct one in curated or quarantine"
+expect "$(api "{\"metric\":\"heart_rate\",\"agg\":\"count\",\"users\":[\"$NEW\"]}" | field '["rows"][0]["value"]')" "$CUR" "the endpoint agrees with the tables for the new device"
+
 # evidence for the README: memory at rest, and one real answer (abridged)
 say "memory at rest (docker stats):"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | grep "^$COMPOSE_PROJECT_NAME-" | sed "s/^$COMPOSE_PROJECT_NAME-//; s/ \/ .*//" | sort | sed 's/^/        /'

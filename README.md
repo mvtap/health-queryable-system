@@ -38,7 +38,10 @@ A replay service generates events (20 users, 14 days by default, once per data v
 scripts/demo.sh                          # the same, but waits and reports when every event is in raw, and in curated or quarantine
 scripts/demo.sh --users 100 --days 31    # a bigger data set (on a fresh volume)
 scripts/demo.sh --fresh                  # wipe all data first
+scripts/device.sh                        # with the stack running: more data from a new device, one event at a time
 ```
+
+`scripts/device.sh` adds the next user (`u0021` after the default 20) with one day of data, the day after the last one, sent one event at a time at `--rate` events per second (default 5; about 300 events a day). Run it again for the next device. The events are queryable within about two minutes. (It adds new people: more days for the existing users would repeat their values, because the generator draws each user's whole period from one seeded stream.)
 
 Query the tables with the Trino CLI (`docker compose exec trino trino`, then `SHOW TABLES FROM lakehouse.curated`) or any SQL client (`jdbc:trino://localhost:8080/lakehouse?SSL=false`, any user, no password). `docker compose down` stops it; `docker compose down -v` also deletes the data and lets the replay run again. Host ports can be changed in `.env` (see `.env.example`).
 
@@ -230,6 +233,7 @@ For this data (about 91,000 events, a few MB of Parquet) the stack is heavy: 18 
 - **Concurrent writers need retries.** The sink and Flink commit to Polaris at the same time and its serializable transactions sometimes fail; Polaris is configured to retry and the setup container restarts a failed sink task. This held in our runs, but it has no stress test.
 - **A contract change needs `docker compose down -v`**: `CREATE TABLE IF NOT EXISTS` never alters existing tables.
 - **Nothing restarts by itself.** Containers have no restart policy on purpose: a crashed service stays down, and nothing starts when Docker or the machine does (restart loops of heavy JVM services are the failure to avoid on a small machine). `docker compose up` brings everything back; the Flink submitter and the connector setup retry on their own inside their containers.
+- **The replay is a backfill, not a live stream.** It sends the generated events in a burst, in order of their simulated arrival time (`ingest_ts`, a field the generator sets), not paced like a device. `scripts/device.sh` adds a paced, one-event-at-a-time device on a running stack.
 - **Little observability.** Healthchecks on every service, the Flink web UI, and an `X-Request-Id` on endpoint errors (the same id is in the log). There are no service metrics, structured logs or alerts, so a stalled sink or a rising quarantine rate is noticed only by querying the tables.
 - **Not done:** a model inside the system that turns text into SQL (the MCP route needs a client with a model), more metrics (efficiency, zones, week-over-week change, hour-of-day grouping), data-quality counters as queries, per-request timezone, the optional read-only SQL route. The metric thresholds are ours, measured on synthetic data.
 
