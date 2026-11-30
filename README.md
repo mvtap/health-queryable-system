@@ -230,6 +230,7 @@ For this data (about 91,000 events, a few MB of Parquet) the stack is heavy: 18 
 - **No retention or erasure design.** Kafka keeps its default retention; Iceberg keeps its snapshots; there is no compaction or snapshot expiry yet (the 60 s commits make small files).
 - **Concurrent writers need retries.** The sink and Flink commit to Polaris at the same time and its serializable transactions sometimes fail; Polaris is configured to retry and the setup container restarts a failed sink task. This held in our runs, but it has no stress test.
 - **A contract change needs `docker compose down -v`**: `CREATE TABLE IF NOT EXISTS` never alters existing tables.
+- **Little observability.** Healthchecks on every service, the Flink web UI, and an `X-Request-Id` on endpoint errors (the same id is in the log). There are no service metrics, structured logs or alerts, so a stalled sink or a rising quarantine rate is noticed only by querying the tables.
 - **Not done:** a model inside the system that turns text into SQL (the MCP route needs a client with a model), more metrics (efficiency, zones, week-over-week change, hour-of-day grouping), data-quality counters as queries, per-request timezone, the optional read-only SQL route. The metric thresholds are ours, measured on synthetic data.
 
 ## AI usage
@@ -261,4 +262,5 @@ In order of risk and value:
 3. **Durable streaming state and a dead-letter queue.** Checkpoints and de-duplication state on object storage, a crash-test suite for the sink and the job, and per-message contract validation with a dead-letter queue (FR-C3).
 4. **Enforced governance.** Trino access control through OPA with identity passed from the endpoint; per-layer buckets with per-role credentials; own-data scoping and small-cohort suppression using the contract's `minCohortSize` and `ownerKey`; an audit log kept outside the lake; retention per layer and an erasure design (Iceberg snapshot expiry and file rewrite, Kafka retention matched to it); rule-level lineage (rule id and version per flag).
 5. **A time-aware spike rule** (a centred comparison that understands a workout start), measured the same way.
-6. **Operations:** compaction and snapshot expiry, CI that also runs `scripts/smoke.sh` (a larger runner), pinned image digests, TLS and real authentication.
+6. **Observability.** Kafka consumer lag per partition, how fresh raw and curated are (time since the last commit), the quarantine rate per rule (already in the data, so a query and an alert), and failures of the sink and the Flink job; JSON logs and metrics from the endpoint and the MCP server on their own path, since `/metrics` is the semantic layer here, and traces across endpoint, MCP and Trino. Prometheus and Grafana would be two more containers, which is why they are not in the default boot.
+7. **Operations:** compaction and snapshot expiry, CI that also runs `scripts/smoke.sh` (a larger runner), pinned image digests, TLS and real authentication.
