@@ -3,11 +3,34 @@
 Derived from the challenge spec ([../../CONTEXT.md](../../CONTEXT.md) while drafting) and four stakeholder views: data analyst `[DA]`, business analyst `[BA]`, non-technical user `[NU]`, health domain expert `[HE]`.
 Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how* (technology is decided in ADRs).
 
+## Status at submission
+
+How the requirements below ended up. **Done** = built and tested; **partial** = built with the limit stated; **not built** = left out. The MUST rows that are not done are listed first.
+
+| Requirement | Status | Note |
+|---|---|---|
+| FR-N1 to N7 (natural-language layer, Bonus 2) | not built | designed in the README's "two more weeks", not implemented; so are FR-N8 to N13 |
+| FR-S3 (coverage per user per day) | not built | the endpoint can count readings per day, which is a proxy |
+| FR-S2 (the reference questions) | partial | what the structured endpoint answers is in the README table; the rest needs governed metric definitions (FR-S5, FR-S6, not built) |
+| FR-I2 (re-ingest changes no aggregate) | partial | de-duplication is done in the curated layer by a Flink job whose state is in memory (7 days): a re-send after a restart or after 7 days is not dropped |
+| FR-E2 (time range with optional time zone) | partial | days are local through each event's reported offset; there is no per-request named time zone |
+| FR-G8 (imperfections) | partial | all of them except users who change time zone |
+| FR-S4 (day, night, week, month in local time) | partial | day, week and month; no night or hour-of-day grouping |
+| FR-P4 (healthchecks, structured logs, restart recovery) | partial | healthchecks and retries yes; no structured logs; recovery from a restart is tested for Polaris, Trino, the sink and replay, not for Flink |
+| FR-P5 (defaults, amd64 and arm64) | partial | defaults and documented ports yes; the arm64 images were not tested |
+| FR-P6 (ADRs) | partial | ADRs 0001-0008; the natural-language model and the governance approach are not written |
+| FR-E7 (own-data scoping, small cohorts) | not built | |
+| FR-E8 (under 2 s) | not measured | |
+| FR-C3 (message validation, dead-letter queue) | not built | malformed messages are skipped and logged |
+| FR-I5 (ingestion counts) | partial | counts are queryable (layers, `reason` grouping), there is no ingestion report |
+| FR-Q5 (curated as a topic) | partial | curated is written by a stream processor, to Iceberg; not also to a topic |
+| All other FR-G, FR-I, FR-C, FR-Q, FR-S, FR-E and FR-P rows | done | see the README and the ADRs |
+
 ## 1. Scope
 
-- Core + Bonus 1 (query endpoint) + Bonus 2 (natural-language layer).
+- Core + Bonus 1 (query endpoint) + Bonus 2 (natural-language layer). As submitted, Bonus 2 is not built: see "Status at submission".
 - Metrics: **heart rate, steps, sleep stages, workouts**. SpO2 and weight are out (YAGNI).
-- Data: ~100 synthetic users, ~1 month, seeded and reproducible. Window proposed: 2026-10-01 to 2026-10-31 (contains the spec's "October" question and the 25 Oct DST change). **To confirm.**
+- Data: synthetic, seeded and reproducible. The generator defaults to 100 users and 31 days from 2026-10-01 (the October window of the spec's example question, with the 25 Oct DST change); the compose stack starts 20 users and 14 days so that it boots and fills quickly (ADR 0006).
 - Data is fully synthetic. No real PII.
 
 ## 2. Data generation (FR-G)
@@ -48,7 +71,7 @@ Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how
 | ID | Pri | Requirement |
 |---|---|---|
 | FR-Q1 | MUST | A **raw** layer stores every event exactly as received, unmodified: out-of-range values, duplicates and late arrivals included. One table per metric. |
-| FR-Q2 | SHOULD | Data-quality rules live in the data contract (ODCS `quality`), in machine-readable form: a flag name, a clean action (`set_null`, `drop_later_copies`, `flag_only`) and a predicate or parameters. Initial rules: out-of-range heart rate, heart-rate spike, duplicate `event_id`, late arrival. |
+| FR-Q2 | SHOULD | Data-quality rules live in the data contract (ODCS `quality`), in machine-readable form: a flag name, a clean action (`quarantine`, `correct`, `set_null`, `drop_later_copies`, `flag_only`) and a predicate or parameters. Rules applied: out-of-range heart rate, device-flagged reading, end not after start, duration not matching start and end, peak heart rate below the average, duplicate `event_id`, late arrival (a heart-rate spike rule was measured and dropped, ADR 0005). |
 | FR-Q3 | SHOULD | A **curated** layer applies those rules: keeps the original value and a corrected value in separate columns, plus the list of flags that fired. Duplicates are dropped (first copy kept); late arrivals are flagged, never changed. |
 | FR-Q4 | SHOULD | The rules are applied by one implementation per layer, not copied by hand; the contract is the single source of truth. |
 | FR-Q5 | COULD | The curated layer runs as a stream processor (Kafka Streams or Flink) so cleaned data is also available as a topic. |
@@ -111,13 +134,13 @@ Priority: **MUST** / **SHOULD** / **COULD**. Requirements say *what*, never *how
 ## 8. Metric definitions (initial, to be frozen in an ADR)
 
 - **Local day:** calendar day in the user's local timezone.
-- **Resting HR (per user per local day):** 5th percentile of HR samples while awake, outside workouts, requiring at least N samples (N TBD). Day-to-day noise ~2-3 bpm. `[DA][HE]`
+- **Resting HR (per user per local day):** 5th percentile of HR samples while awake, outside workouts, requiring at least N samples (N not defined: the metric is not built). Day-to-day noise ~2-3 bpm. `[DA][HE]`
 - **"Last week":** the 7 complete local days before the dataset's "as of" date (default: dataset end).
 - **Sleep efficiency:** asleep time / time in bed. `[HE]`
 - **Disrupted night:** any of ≥5 awakenings of ≥2 min, WASO >60 min, efficiency <85%, total sleep <6 h. Nights with <4 h recorded are excluded from ranking. `[HE][DA]`
 - **Disruption ranking (period):** mean wake-ups per night (tie-break: total WASO), nights counted reported. `[DA]`
 - **Step goal day:** ≥8,000 steps, only on days with enough wear time. `[DA][BA]`
-- **Active wearer / coverage:** share of hours in a day with HR data; threshold X TBD. `[BA]`
+- **Active wearer / coverage:** share of hours in a day with HR data; threshold X not defined: the metric is not built. `[BA]`
 - **Attribution:** a sleep session belongs to the wake-up date. `[HE]`
 
 ## 9. Reference questions (acceptance set and NL eval set)
@@ -140,8 +163,8 @@ Real devices or real health data, authentication and accounts (any scoping is si
 
 ## 11. Open points
 
-Resolved: data window = 2026-10-01 to 2026-10-31 (can be extended later).
+Resolved: the generator's default window is 31 days from 2026-10-01; the compose default is 14 days (ADR 0006).
 
 1. **User scoping (FR-E7):** kept as SHOULD unless the owner drops it.
 2. **NL determinism (FR-N9):** kept as SHOULD (best effort) unless the owner makes it MUST.
-3. **Thresholds** N (min. HR samples for a resting HR) and X (min. hours of data for an active day): set after the first generator run.
+3. **Thresholds** N (min. HR samples for a resting HR) and X (min. hours of data for an active day): not defined, because the resting-HR and coverage metrics are not built (they need the semantic layer).

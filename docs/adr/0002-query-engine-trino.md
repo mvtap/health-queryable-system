@@ -20,7 +20,7 @@ Licence and activity were checked on 2026-11-27 (GitHub).
 
 | Option | For | Against |
 |---|---|---|
-| **Trino** (Apache-2.0, release 484 on 16 Oct 2026) | Built for SQL over lakehouse tables; first-class Iceberg REST catalog, reads and writes (verified here); scales out by adding workers; ANSI-style SQL that LLMs generate well; an OPA access-control plugin exists in its docs (not tested here); JDBC and a plain HTTP protocol | JVM, the heaviest query option for a laptop (footprint not measured yet); more moving parts than an embedded engine; no built-in authentication in our setup |
+| **Trino** (Apache-2.0, release 484 on 16 Oct 2026) | Built for SQL over lakehouse tables; first-class Iceberg REST catalog, reads and writes (verified here); scales out by adding workers; ANSI-style SQL that LLMs generate well; an OPA access-control plugin exists in its docs (not tested here); JDBC and a plain HTTP protocol | JVM, the heaviest query option for a laptop (about 1.3-1.5 GiB of memory measured with the whole stack running); more moving parts than an embedded engine; no built-in authentication in our setup |
 | DuckDB (MIT, v2.0.1, 20 Nov 2026) | Tiny, embedded, very fast on small data; Iceberg REST support | In-process: one process owns the connection, so concurrent users need our own server around it; no access-control hook (our governance story would be all home-grown); not a scale-out answer |
 | Apache Spark (Apache-2.0, active) | Best Iceberg support, batch and streaming | Heavy for interactive queries; slow start; a Thrift or Connect server is needed for a SQL endpoint |
 | StarRocks / Apache Doris (Apache-2.0, active) | Fast MPP engines, query Iceberg catalogs | Iceberg is an external-table feature, with its own storage as the main path; write support through Iceberg limited; less natural fit for a lakehouse |
@@ -39,7 +39,7 @@ Licence and activity were checked on 2026-11-27 (GitHub).
 
 ## Consequences
 
-- A JVM service in the stack. Footprint to be measured (a task for the compose-wide boot test).
+- A JVM service in the stack. About 1.3-1.5 GiB of memory, measured with the whole stack running (README).
 - Polaris and Trino meet through the REST catalog. Found while testing: Polaris refuses `DROP TABLE` unless the catalog enables purge (see ADR 0001).
 - Static S3 keys in Trino's catalog file, filled from the environment, as there is no credential vending (ADR 0001).
 - No authentication or access control on Trino yet. The query endpoint must be the only door for users, and the governance work adds the rest.

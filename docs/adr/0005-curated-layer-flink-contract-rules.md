@@ -22,7 +22,7 @@ The contract already carries those rules with machine-readable metadata (`dqFlag
 
 | Option | For | Against |
 |---|---|---|
-| **Flink SQL** (Apache-2.0, active) | Streaming end to end; state for de-duplication; exactly-once into Iceberg on checkpoint; declarative SQL that can be generated from the contract | Heavy (about 1.7 GB for JobManager and TaskManager); extra jars to assemble; some SQL limits (see consequences) |
+| **Flink SQL** (Apache-2.0, active) | Streaming end to end; state for de-duplication; Iceberg commits tied to checkpoints; declarative SQL that can be generated from the contract | Heavy (about 1.7 GB for JobManager and TaskManager); extra jars to assemble; some SQL limits (see consequences) |
 | Kafka Streams (Apache-2.0) | Light, a library in our own service | Writes to Kafka topics, not Iceberg: needs a second sink hop or our own Iceberg writer; Java code instead of declarative rules |
 | Trino scheduled job (SQL, materialised tables) | No new engine; simplest to run; can use the arrival-day partitions of raw | Batch, not streaming; needs a scheduler and a correct `MERGE` or rebuild |
 | Trino views over raw | Nothing to run, always fresh | Computes de-duplication on every query; not a physical layer; no per-layer storage or access |
@@ -67,12 +67,12 @@ Found while building and testing (`components/flink/test.sh`: events through Kaf
 - **More writers.** Quarantine tables add four more commit targets to the Flink job (eight in all), on top of the sink's four. The Polaris retries (ADR 0001) matter more.
 - **State is in memory and checkpoints are local.** After a TaskManager restart the job resumes from the last committed Kafka offsets but forgets which event ids it has seen, so a re-send that arrives after a restart would not be de-duplicated. Durable checkpoints on S3 are the upgrade.
 - **Self-healing submission.** A small container submits the job and checks every 30 s that one is running, submitting again if not (for instance after a JobManager restart).
-- **Footprint.** Flink adds about 1.7 GB of memory; the whole stack is about 5.7 GB at rest with the default data set.
+- **Footprint.** Flink adds about 1.7 GB of memory; the whole stack is about 5.6 GB at rest with the default data set.
 - Both consumers read the topic independently; the sink and the job commit on their own intervals, so raw and curated are not queryable at exactly the same moment.
 
 ## Dissent
 
-The devil's-advocate role argues that **Flink is a heavy answer to "keep the first copy and quarantine an impossible value"**: a scheduled Trino statement over the raw layer would do the same with no new service, no jars, no workarounds and 1.7 GB less memory, and at this volume (about 91,000 events) batch is plenty. It is right about the volume. We accept the cost because the stream is a design goal of the project, because Flink gives de-duplication state and exactly-once commits that a batch rebuild would have to imitate, and because a declarative job is what the contract can generate.
+The devil's-advocate role argues that **Flink is a heavy answer to "keep the first copy and quarantine an impossible value"**: a scheduled Trino statement over the raw layer would do the same with no new service, no jars, no workarounds and 1.7 GB less memory, and at this volume (about 91,000 events) batch is plenty. It is right about the volume. We accept the cost because the stream is a design goal of the project, because Flink gives de-duplication state and checkpoint-tied commits that a batch rebuild would have to imitate, and because a declarative job is what the contract can generate.
 
 ## What would change this decision
 

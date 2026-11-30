@@ -36,8 +36,9 @@ Questions you will be able to ask, for example: *What was my average resting hea
 ### Who uses it
 
 - **Generator** produces events that conform to it (owner and producer).
-- **Test** (`generator/test_generate.py`) enforces it. Ingestion and storage will consume it; per-message validation with a dead-letter queue is FR-C3 (roadmap).
-- **Semantic layer** builds its entities and metrics on it, using the classification and quality information.
+- **Test** (`generator/test_generate.py`) enforces it: valid ODCS, every generated event valid against it, generated files up to date, every column classified.
+- **`contracts/generate.py`** generates the raw, curated and quarantine table definitions and the Flink job from it, so the columns and the cleaning rules are written once.
+- **Not built yet:** per-message validation with a dead-letter queue (FR-C3) and a semantic layer that would build its entities and metrics on the classification and quality information.
 
 ### What we use from ODCS
 
@@ -48,7 +49,7 @@ Questions you will be able to ask, for example: *What was my average resting hea
 | `classification`, `criticalDataElement`, `primaryKey` | properties | governance: what is sensitive, what is the dedup key |
 | `quality` (SQL and `text` rules) with `customProperties` | all objects | monitoring on the raw layer and cleaning rules for the curated layer (see below) |
 | `slaProperties` (latency, minutes) | top | the 5-minute micro-batch commitment of storage |
-| `customProperties` | `owner`, `minCohortSize`, `ownerKey` on `user_id` | governance hooks for own-data scoping and small cohorts (FR-E7) |
+| `customProperties` | `owner`, `minCohortSize`, `ownerKey` on `user_id` | declared for own-data scoping and small cohorts (FR-E7); nothing uses them yet |
 
 Skipped for now: `servers` (infra not decided), `roles`, `team`, `support`, `pricing`. ODCS describes datasets, not message validation, so most "no unknown fields" checks live in the test.
 
@@ -106,7 +107,7 @@ The raw layer is expected to violate these rules (they alert there); the curated
 ```bash
 pip install jsonschema pyyaml   # test only
 python generator/test_generate.py
-# ok: 21284 events, 145 duplicates
+# ok: 21169 events, 156 duplicates
 ```
 
 It checks that the contract is valid ODCS v3.2.0 (against the vendored schema), that every generated event conforms to it (a small hand-written checker for types, enums, ranges, patterns, required and unknown fields), that every property is classified, and the `text` quality rules. `vendor/odcs-json-schema-v3.2.0.json` is the unmodified ODCS JSON Schema from the standard's repository (Apache-2.0).
