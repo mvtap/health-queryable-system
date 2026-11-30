@@ -59,6 +59,11 @@ for m in $METRICS; do
   expect "$(api "{\"metric\":\"$m\",\"agg\":\"count\",\"layer\":\"curated\"}" | field '["rows"][0]["value"]')" "$cur" "API count of curated $m"
   expect "$(api "{\"metric\":\"$m\",\"agg\":\"count\",\"layer\":\"all\"}" | field '["rows"][0]["value"]')" "$((cur + qua))" "API count of curated + quarantine $m"
 done
+# a governed metric against SQL written by hand from the same definition (disrupted night: 5 awakenings of 2 min or more, or over
+# 60 min awake, or efficiency under 85%, or under 6 h asleep; nights under 4 h asleep left out)
+HAND=$(t "WITH s AS (SELECT user_id, attrs.session_id sid, count_if(attrs.stage = 'awake' AND value_clean >= 120) w, sum(IF(attrs.stage = 'awake', value_clean, 0)) aw, sum(IF(attrs.stage <> 'awake', value_clean, 0)) sl FROM lakehouse.curated.sleep_stage GROUP BY 1, 2) SELECT concat(CAST(count(*) AS varchar), ' ', CAST(count_if(w >= 5 OR aw > 3600 OR 1.0 * sl / (sl + aw) < 0.85 OR sl < 21600) AS varchar)) FROM s WHERE sl >= 14400")
+GOT=$(curl -s -X POST "localhost:$API_PORT/metrics/disrupted_night/query" -H 'Content-Type: application/json' -d '{"agg":"sum"}' | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['values_used'], d['rows'][0]['value'])")
+expect "$GOT" "$HAND" "governed metric disrupted_night (nights, disrupted) against hand-written SQL"
 # what curated promises: nothing impossible, nothing broken, nothing flagged by the device
 expect "$(t "SELECT count(*) FROM lakehouse.curated.heart_rate WHERE value_raw NOT BETWEEN 30 AND 220 OR quality <> 'ok'")" 0 "curated heart rate is within 30-220 and not device-flagged"
 expect "$(t "SELECT (SELECT count(*) FROM lakehouse.curated.sleep_stage WHERE attrs.end_ts <= event_ts) + (SELECT count(*) FROM lakehouse.curated.workout WHERE attrs.end_ts <= event_ts OR attrs.max_hr < attrs.avg_hr)")" 0 "curated has no broken interval or heart-rate order"

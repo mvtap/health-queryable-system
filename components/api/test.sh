@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 fail() { echo "FAIL: $*"; "${DC[@]}" logs api 2>&1 | tail -5 | cut -c1-400; exit 1; }
 # other host ports than the defaults, so this test also runs while the main stack is up
-export SEAWEEDFS_PORT=18333 POLARIS_PORT=18181 TRINO_PORT=18080 API_PORT=18000
-DC=(docker compose -p hqs-api -f test.compose.yaml)
+export SEAWEEDFS_PORT=18333 POLARIS_PORT=18181 TRINO_PORT=18080 API_PORT=18000 MCP_PORT=18001
+DC=(docker compose -p hqs-api --profile mcp -f test.compose.yaml)
 trap '"${DC[@]}" down -v >/dev/null 2>&1' EXIT
 "${DC[@]}" up -d --build --wait --wait-timeout 300 >/dev/null 2>&1 || "${DC[@]}" up -d --build --wait --wait-timeout 300
 sql() { "${DC[@]}" exec -T trino trino --execute "$1" >/dev/null 2>&1 || fail "trino: $1"; }
@@ -119,6 +119,89 @@ for body in '{"metric":"heart_rate","users":[]}' '{"metric":"heart_rate","users"
   grep -q "Traceback" "$OUT" && fail "stack trace leaked"
 done
 
+# 6b. governed metrics (the semantic layer), exact numbers from known rows. Local day 2026-10-20, offset 0.
+# u0090: heart rate every 15 min from 00:00 to 19:45 (80 rows). 27 of them fall in a sleep session (value 40), 4 in a workout
+# (value 150), the other 49 are 60: resting heart rate 60 on 49 samples, coverage 20 of 24 hours, steps 5000+4000.
+# u0091: the same steps but heart rate in 3 hours only, so the step-goal day is left out for lack of wear time.
+# Sleep: u0090 has 6 awakenings (disrupted), u0092 one (not), u0093 only 10,000 s asleep (left out).
+python3 - > "$OUT.sql" <<'EOF'
+import itertools
+n = itertools.count()
+def ts(minutes): return "date_add('minute', %d, TIMESTAMP '2026-10-20 00:00:00 UTC')" % minutes
+def row(table, user, minutes, value, attrs=None, metric=None):
+    t = ts(minutes)
+    a = "," + attrs if attrs else ""
+    return f"('1','m{next(n)}','{user}','d1','{metric or table}',{t},0,CAST({t} AS timestamp(6)),{value},{value},'x','ok',{t},CAST(ARRAY[] AS array(varchar)),'1.4.0',TIMESTAMP '2026-10-21 00:00:00 UTC'{a})"
+hr = [row("heart_rate", "u0090", 15 * i, 40 if i < 27 else 150 if 40 <= i < 44 else 60) for i in range(80)]
+hr += [row("heart_rate", "u0091", 60 * h, 60) for h in (1, 2, 3)]
+print("INSERT INTO lakehouse.curated.heart_rate VALUES " + ",".join(hr) + ";")
+st = lambda u, m, v: row("steps", u, m, v, "CAST(ROW(300) AS row(interval_s integer))")
+print("INSERT INTO lakehouse.curated.steps VALUES " + ",".join([st("u0090", 600, 5000), st("u0090", 700, 4000), st("u0091", 600, 5000), st("u0091", 700, 4000)]) + ";")
+print("INSERT INTO lakehouse.curated.workout VALUES " + row("workout", "u0090", 600, 2700, "CAST(ROW('run',date_add('minute',660,TIMESTAMP '2026-10-20 00:00:00 UTC'),1,1,1,1) AS row(type varchar, end_ts timestamp(6) with time zone, avg_hr integer, max_hr integer, kcal integer, distance_m integer))") + ";")
+def seg(user, start, secs, stage, sid):  # start is minutes from 2026-10-20 00:00 UTC (negative: the evening before)
+    end = f"date_add('second', {secs}, date_add('minute', {start}, TIMESTAMP '2026-10-20 00:00:00 UTC'))"
+    return row("sleep_stage", user, start, secs, f"CAST(ROW('{stage}',{end},'{sid}') AS row(stage varchar, end_ts timestamp(6) with time zone, session_id varchar))")
+def night(user, awake_n, asleep_s):  # awake segments of 300 s, then one light segment; ends 2026-10-20 06:40 for u0090
+    total = awake_n * 300 + asleep_s
+    start = 400 - total // 60  # minutes
+    segs, t = [], start
+    for _ in range(awake_n):
+        segs.append(seg(user, t, 300, "awake", user + "s")); t += 5
+    segs.append(seg(user, t, asleep_s, "light", user + "s"))
+    return segs
+rows = night("u0090", 6, 25800) + night("u0092", 1, 28000) + night("u0093", 1, 10000)
+print("INSERT INTO lakehouse.curated.sleep_stage VALUES " + ",".join(rows) + ";")
+EOF
+python3 - "$OUT.sql" <<'EOF' || fail "could not run the metric fixture"
+import subprocess, sys
+for stmt in open(sys.argv[1]).read().split(";\n"):
+    if stmt.strip():
+        subprocess.run(["docker", "compose", "-p", "hqs-api", "-f", "test.compose.yaml", "exec", "-T", "trino", "trino", "--execute", stmt], check=True, capture_output=True)
+EOF
+mq() { curl -s -o "$OUT" -w '%{http_code}' -X POST "localhost:18000/metrics/$1/query" -H 'Content-Type: application/json' -d "$2"; }
+close() { python3 -c "import sys; sys.exit(0 if abs(float('$1')-float('$2'))<1e-6 else 1)" || fail "$3: expected $2, got $1"; }
+U='"from":"2026-10-20","to":"2026-10-20"'
+expect "$(curl -s localhost:18000/metrics | python3 -c "import json,sys; print(' '.join(m['name'] for m in json.load(sys.stdin)))")" "resting_hr disrupted_night night_wakeups coverage step_goal_day" "metric list"
+expect "$(mq resting_hr "{\"users\":[\"u0090\"],$U}")" 200 "resting_hr status"
+close "$(field '["rows"][0]["value"]')" 60 "resting heart rate (sleep and workout samples left out)"
+expect "$(field '["values_used"]')" 1 "resting_hr values used"
+expect "$(mq resting_hr "{\"users\":[\"u0091\"],$U}")-$(field '["status"]')" 200-no_data_in_range "resting_hr needs 30 samples"
+close "$(mq coverage "{\"users\":[\"u0090\"],$U}" >/dev/null; field '["rows"][0]["value"]')" 0.8333333333 "coverage 20 of 24 hours"
+mq coverage "{\"users\":[\"u0091\"],$U}" >/dev/null; close "$(field '["rows"][0]["value"]')" 0.125 "coverage 3 of 24 hours"
+mq step_goal_day "{\"agg\":\"sum\",\"users\":[\"u0090\",\"u0091\"],$U}" >/dev/null
+expect "$(field '["rows"][0]["value"]')-$(field '["values_used"]')" 1-1 "step-goal day: u0091 lacks wear time"
+mq disrupted_night "{\"agg\":\"sum\",\"group_by\":[\"user\"],\"users\":[\"u0090\",\"u0092\",\"u0093\"],$U}" >/dev/null
+expect "$(field '["rows"]' | tr -d ' ')" "[{'user_id':'u0090','value':1},{'user_id':'u0092','value':0}]" "disrupted nights (u0093 under 4 h asleep left out)"
+mq night_wakeups "{\"agg\":\"avg\",\"users\":[\"u0090\",\"u0092\"],$U}" >/dev/null
+close "$(field '["rows"][0]["value"]')" 3.5 "mean awakenings per night"
+expect "$(mq nope '{}')" 404 "unknown metric"
+expect "$(mq resting_hr '{"group_by":["reason"]}')" 422 "metric group_by reason"
+expect "$(mq resting_hr '{"layer":"all"}')" 422 "metric query takes no layer"
+expect "$(curl -s -o /dev/null -w '%{http_code}' localhost:18000/metrics/nope)" 404 "describe unknown metric"
+rm -f "$OUT.sql"
+
+# 6c. the MCP server, called by a real MCP client (the SDK's) over streamable HTTP: it lists its four tools and serves its guide and a question
+# asked through it gives the endpoint's number; a bad metric is a tool error, not a crash.
+"${DC[@]}" exec -T mcp python - <<'EOF' || fail "mcp check"
+import asyncio, json
+from mcp import ClientSession
+from mcp.client.streamable_http import streamablehttp_client
+async def main():
+    async with streamablehttp_client("http://localhost:8001/mcp") as (r, w, _):
+        async with ClientSession(r, w) as s:
+            await s.initialize()
+            assert sorted(t.name for t in (await s.list_tools()).tools) == ["data_range", "describe_metric", "list_metrics", "query_metric"]
+            dr = json.loads((await s.call_tool("data_range", {})).content[0].text)
+            assert dr["first_day"] == "2026-10-01" and dr["last_day"] == "2026-10-20", dr
+            guide = (await s.read_resource("guide://health-metrics")).contents[0].text
+            assert "data_range" in guide and "not medical advice" in guide.lower(), guide[:200]
+            d = json.loads((await s.call_tool("query_metric", {"metric": "resting_hr", "users": ["u0090"], "from_day": "2026-10-20", "to_day": "2026-10-20"})).content[0].text)
+            assert d["rows"][0]["value"] == 60 and d["values_used"] == 1 and d["sql"] and d["definition"]["rules"], d
+            bad = await s.call_tool("query_metric", {"metric": "nope"})
+            assert bad.isError and "no metric" in bad.content[0].text, bad
+asyncio.run(main())
+EOF
+
 # 7. the published specification is the one the service serves (docs/api/openapi.json, no need to boot anything to read it)
 curl -s localhost:18000/openapi.json | python3 -c "import json,sys; print(json.dumps(json.load(sys.stdin), indent=2, sort_keys=True))" \
   | diff -q - ../../docs/api/openapi.json >/dev/null || fail "docs/api/openapi.json is out of date: run scripts/export-openapi.sh"
@@ -131,4 +214,4 @@ expect "$(post '{"metric":"heart_rate"}')" 503 "trino stopped"
 grep -q '"error":"unavailable"' "$OUT" || fail "503 body lacks error unavailable: $(cat "$OUT")"
 grep -q "Traceback" "$OUT" && fail "stack trace leaked"
 
-echo "ok: endpoint answers exactly: dedup, suspect excluded, local days, truncation flag, no-data status, 422 on bad input, OpenAPI spec up to date"
+echo "ok: endpoint answers exactly, governed metrics included: dedup, suspect excluded, local days, truncation flag, no-data status, 422 on bad input, OpenAPI spec up to date"
