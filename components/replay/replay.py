@@ -35,15 +35,22 @@ def delivered(err, _msg):
         failed.append(str(err))
 
 
+# A failed run exits non-zero without the marker. A partial send is already in the topic, so the message says to wipe.
+RETRY = "the topic may hold a partial send: run `docker compose down -v` before retrying"
 for line in gen.stdout:
     e = json.loads(line)
-    producer.produce(TOPIC, key=e["user_id"], value=line.strip(), on_delivery=delivered)
+    while True:
+        try:
+            producer.produce(TOPIC, key=e["user_id"], value=line.strip(), on_delivery=delivered)
+            break
+        except BufferError:  # local queue full: let it drain, then retry
+            producer.poll(1)
     counts[e["metric"]] += 1
     producer.poll(0)
 if gen.wait() != 0:
-    sys.exit("generator failed")
+    sys.exit(f"generator failed; {RETRY}")
 if producer.flush(60) or failed:
-    sys.exit(f"delivery failed: {failed[:3]}")
+    sys.exit(f"delivery failed: {failed[:3]}; {RETRY}")
 MARK.write_text(json.dumps(counts))
 print(f"sent {sum(counts.values())} events to '{TOPIC}'", flush=True)
 report(counts)

@@ -5,7 +5,7 @@ services:
   kafka:
     image: apache/kafka:4.1.0
     ports:
-      - "${KAFKA_PORT:-9094}:9094" # host access (localhost:9094); other containers use kafka:9092
+      - "127.0.0.1:${KAFKA_PORT:-9094}:9094" # host access (localhost:9094); other containers use kafka:9092
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller

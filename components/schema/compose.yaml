@@ -6,7 +6,19 @@ services:
     depends_on:
       trino:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "-c", "trino --server http://trino:8080 --file /raw-tables.sql && trino --server http://trino:8080 --file /curated-tables.sql"]
+    # The catalog or object store can answer a moment after their healthchecks pass: each file gets 10 tries, 3 s apart.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        for f in /raw-tables.sql /curated-tables.sql; do
+          n=0
+          until trino --server http://trino:8080 --file $$f; do
+            n=$$((n + 1))
+            [ $$n -lt 10 ] || { echo "schema-init: $$f failed after 10 tries" >&2; exit 1; }
+            sleep 3
+          done
+        done
     volumes:
       - ./raw-tables.sql:/raw-tables.sql:ro
       - ./curated-tables.sql:/curated-tables.sql:ro

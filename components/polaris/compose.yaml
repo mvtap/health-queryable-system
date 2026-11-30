@@ -45,7 +45,7 @@ services:
       polaris-bootstrap:
         condition: service_completed_successfully
     ports:
-      - "${POLARIS_PORT:-8181}:8181" # Iceberg REST + management API
+      - "127.0.0.1:${POLARIS_PORT:-8181}:8181" # Iceberg REST + management API
     environment:
       <<: *db
       # Polaris writes table metadata to S3 with these. Local-dev defaults, not secrets (see .env.example).

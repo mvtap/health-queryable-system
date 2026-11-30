@@ -12,11 +12,12 @@ services:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-hqs-access-key}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-hqs-secret-key}
     ports:
-      - "${SEAWEEDFS_PORT:-8333}:8333" # S3 API
+      - "127.0.0.1:${SEAWEEDFS_PORT:-8333}:8333" # S3 API
     volumes:
       - seaweedfs-data:/data
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9333/cluster/status"]
+      # master answers, and the S3 port answers with any HTTP status (an unsigned request gets 403, which is fine)
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9333/cluster/status && wget -S -O /dev/null http://localhost:8333/ 2>&1 | grep -q 'HTTP/'"]
       interval: 5s
       timeout: 3s
       retries: 20

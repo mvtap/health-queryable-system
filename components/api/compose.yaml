@@ -10,7 +10,7 @@ services:
       schema-init:
         condition: service_completed_successfully
     ports:
-      - "${API_PORT:-8000}:8000" # POST /query, docs at /docs
+      - "127.0.0.1:${API_PORT:-8000}:8000" # POST /query, docs at /docs
     environment:
       TRINO_HOST: trino
       QUERY_TIMEOUT_S: ${QUERY_TIMEOUT_S:-20}

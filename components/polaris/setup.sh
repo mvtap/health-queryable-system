@@ -4,9 +4,15 @@
 set -eu
 API=http://polaris:8181/api
 
-TOKEN=$(curl -fsS -X POST "$API/catalog/v1/oauth/tokens" \
-  -d "grant_type=client_credentials&client_id=$CLIENT_ID&client_secret=$CLIENT_SECRET&scope=PRINCIPAL_ROLE:ALL" \
-  | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')
+TOKEN=""
+N=0
+while [ -z "$TOKEN" ] && [ $N -lt 30 ]; do # Polaris may answer a moment after its healthcheck passes
+  N=$((N + 1))
+  TOKEN=$(curl -fsS -X POST "$API/catalog/v1/oauth/tokens" \
+    -d "grant_type=client_credentials&client_id=$CLIENT_ID&client_secret=$CLIENT_SECRET&scope=PRINCIPAL_ROLE:ALL" \
+    | sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p') || true
+  [ -n "$TOKEN" ] || sleep 2
+done
 [ -n "$TOKEN" ] || { echo "setup: could not get a token" >&2; exit 1; }
 H1="Authorization: Bearer $TOKEN"; H2="Polaris-Realm: POLARIS"; H3="Content-Type: application/json"
 

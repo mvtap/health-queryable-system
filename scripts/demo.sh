@@ -8,6 +8,12 @@
 # (the options only take effect on a fresh volume, so use --fresh to change them).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Preflight: the compose files use `include:` (Compose 2.20+); the stack needs about 8 GB of memory.
+CV=$(docker compose version --short 2>/dev/null || true); CV=${CV#v}
+[ -n "$CV" ] && [ "$(printf '%s\n2.20\n' "$CV" | sort -V | head -1)" = 2.20 ] \
+  || { echo "ERROR: Docker Compose 2.20 or newer is required (found: ${CV:-none}). Update Docker." >&2; exit 1; }
+MEM=$(docker info --format '{{.MemTotal}}' 2>/dev/null || echo 0)
+[ "${MEM:-0}" -ge 7000000000 ] || echo "WARNING: Docker has $(( ${MEM:-0} / 1000000000 )) GB of memory. Raise Docker Desktop's memory to at least 8 GB (Settings > Resources), or services may be killed." >&2
 USERS=20; DAYS=14; START=2026-10-01; SEED=42; FRESH=0
 while [ $# -gt 0 ]; do
   case "$1" in

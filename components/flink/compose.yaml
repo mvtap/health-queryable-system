@@ -19,7 +19,7 @@ services:
     <<: *flink
     command: jobmanager
     ports:
-      - "${FLINK_PORT:-8081}:8081" # Flink web UI and REST
+      - "127.0.0.1:${FLINK_PORT:-8081}:8081" # Flink web UI and REST
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:8081/overview"]
       interval: 3s
