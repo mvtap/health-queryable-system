@@ -6,7 +6,9 @@ It is a take-home for the assignment "AI-Queryable Health Data System": the core
 
 **What is built:** a seeded event generator; streaming ingestion; three layers (raw, curated, quarantine) on Iceberg; Trino; a documented query endpoint (Bonus 1); a small semantic layer of governed metrics and an MCP server, so a model can answer natural-language questions through them (Bonus 2, built differently from the spec's wording: see [Governed metrics and the MCP server](#governed-metrics-and-the-mcp-server)). **What is not:** a model inside the system that turns text into SQL, and enforced governance. See [Known limits](#known-limits) and [If I had two more weeks](#if-i-had-two-more-weeks).
 
-**Where I went deep:** the data contract, and, smaller, the governed metrics on top of it. The table definitions and the Flink job that cleans the data are *generated* from one contract file, so a data-quality rule is written once. See [Where I went deep](#where-i-went-deep-the-data-contract-drives-the-pipeline).
+**Where I went deep:** a real-time curation layer built from a data contract. A Flink SQL job cleans the events as they arrive (keeps the first copy, corrects what the row itself implies, quarantines what no rule can fix), and that job and the table definitions are *generated* from one contract file, so a data-quality rule is written once. Smaller, on top of it: governed metrics whose thresholds were measured. See [Where I went deep](#where-i-went-deep-a-real-time-curation-layer-driven-by-the-data-contract).
+
+**For easier navigation,** open [`docs/presentation/presentation.html`](docs/presentation/presentation.html) in a browser: one page with tabs for the overview, the requirements and their status, an interactive architecture diagram, the components, data quality, the semantic layer and MCP server, the decisions, the limits and a map of the repository. It is a static page with nothing to install, but GitHub shows only its source, so clone or download the repository and open the file. The diagram is also on its own, in [`docs/presentation/architecture.html`](docs/presentation/architecture.html).
 
 ### Words used here
 
@@ -77,10 +79,13 @@ flowchart LR
     RAW --> TRINO["Trino"]
     CUR --> TRINO
     QUA --> TRINO
-    TRINO --> API["FastAPI /query<br/>structured filters"]
+    TRINO --> API["FastAPI endpoint<br/>filters + governed metrics"]
+    API --> MCP["MCP server<br/>a model picks a metric, no SQL"]
     CONTRACT -. "generates table definitions" .-> LAKE
     CONTRACT -. "generates the job" .-> FLINK
 ```
+
+An interactive version of this diagram is in [`docs/presentation/architecture.html`](docs/presentation/architecture.html) (open it in a browser): click a component to see the source lines behind it, follow a flow, or focus on ingest, a question or data quality. It was generated with the Archify skill from [`architecture.archify.json`](docs/presentation/architecture.archify.json), which pins the repository revision it was checked against.
 
 | Layer | Holds | Partitioned by | Read by |
 |---|---|---|---|
@@ -90,7 +95,9 @@ flowchart LR
 
 Raw is partitioned by arrival so a late event lands in today's partition and past partitions never change: a downstream job can process a closed day safely. The three layers have the same columns, so the endpoint can combine curated and quarantine (`layer: all`). One consequence: `quality` is what the device reported (`ok` or `suspect`), and in curated it is always `ok`, because suspect readings go to quarantine; it stays there only to keep one schema. `dq_flags` is the column that varies: the rules that fired without rejecting the row (`late`, `duration_corrected`, `hr_swapped`), empty when none did. Details and alternatives are in the [ADRs](docs/adr/README.md).
 
-## Where I went deep: the data contract drives the pipeline
+## Where I went deep: a real-time curation layer driven by the data contract
+
+**Why a real-time layer at all.** The sink alone already lands every event as received, so the raw layer could have been all there was, with the cleaning left to a scheduled query (an alternative the [ADR](docs/adr/0005-curated-layer-flink-contract-rules.md) keeps as a fallback). I wanted the cleaning to happen as the events arrive. A Flink SQL job reads the same Kafka topic in its own consumer group, independent of the sink, and writes the curated and quarantine tables, committing on each 60 s checkpoint, so new data is queryable within about a minute (a device added with `scripts/device.sh` shows up that way). The cost is real: Flink adds about 1.7 GB of memory, and its de-duplication state is in memory (see [Known limits](#known-limits)).
 
 Data quality is usually code scattered across jobs. Here it is one file, [`contracts/health_events.odcs.yaml`](contracts/health_events.odcs.yaml), written in the open standard [ODCS](https://github.com/bitol-io/open-data-contract-standard) v3.2.0. Each quality rule carries machine-readable cleaning metadata, and [`contracts/generate.py`](contracts/generate.py) turns the contract into the raw, curated and quarantine table definitions and the Flink SQL job ([`components/flink/curated-job.sql`](components/flink/curated-job.sql), generated, never edited by hand). The contract test fails if a generated file is out of date, and every rule's SQL query is checked against its predicate.
 

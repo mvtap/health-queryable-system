@@ -68,7 +68,7 @@ Roles with no dedicated subagent type run as `general-purpose` with a persona br
 
 ## Scope and conventions
 
-- **Scope**: core + Bonus 1 (query endpoint) + Bonus 2 as a semantic layer with an MCP server (no model bundled, the model never writes SQL: ADR 0009). Depth: the data contract that drives the pipeline (ADR 0005, 0008), and governed metrics on top. Governance is carried as column classification and contract version; nothing enforces access yet (README, Known limits). Data realism stays "good enough", not a depth area. Storage base: Apache Iceberg (lakehouse), see `CONSTRAINTS.md`.
+- **Scope**: core + Bonus 1 (query endpoint) + Bonus 2 as a semantic layer with an MCP server (no model bundled, the model never writes SQL: ADR 0009). Depth: a real-time curation layer (Flink SQL) generated from the data contract (ADR 0005, 0008), and governed metrics on top. Governance is carried as column classification and contract version; nothing enforces access yet (README, Known limits). Data realism stays "good enough", not a depth area. Storage base: Apache Iceberg (lakehouse), see `CONSTRAINTS.md`.
 - **Deadline**: 2026-11-30 end of day. Plan by day; cut scope before cutting quality.
 - **Language**: code, README, docs, commits in English.
 - **Commits**: one short sentence, no type prefix.
@@ -87,4 +87,4 @@ Roles with no dedicated subagent type run as `general-purpose` with a persona br
 - `generator/`: seeded event generator and its test. `contracts/`: the ODCS contract and `generate.py`, which writes the table DDL and the Flink job.
 - `components/<name>/`: `seaweedfs`, `polaris`, `trino`, `schema`, `kafka`, `ingest` (Iceberg sink), `flink` (curated and quarantine), `replay`, `api` (query endpoint and governed metrics), `mcp`. Each has its own `compose.yaml` and, mostly, a `test.sh`; `docker-compose.yml` joins them.
 - `scripts/`: `demo.sh` (boot and wait), `smoke.sh` (the whole stack from `docker compose up`), `test-generator.sh`, `export-openapi.sh`, `generate-from-contract.sh`.
-- `docs/`: `adr/` (decisions), `requirements.md` (with the status at submission), `api/openapi.json`, `smoke-output.txt`.
+- `docs/`: `adr/` (decisions), `requirements.md` (with the status at submission), `api/openapi.json`, `smoke-output.txt`, `presentation/` (a tabbed HTML presentation and an interactive architecture diagram generated with Archify).
