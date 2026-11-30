@@ -2,7 +2,7 @@
 # first `docker compose up` pulls it instead of compiling the connector (several minutes). Run it once from the Actions tab
 # (and again if components/ingest/Dockerfile changes); the compose file falls back to building when the image is not there.
 # Afterwards set the package to public: the account's Packages > hqs-connect > Package settings.
-# Written to run on GitHub; it has not been run there yet.
+# Run once on GitHub on 2026-11-30: it built and published the image for both platforms.
 name: publish-connector
 on:
   workflow_dispatch:

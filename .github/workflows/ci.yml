@@ -1,4 +1,4 @@
-# Written to run the check on GitHub; it has not been run there yet (it was verified locally).
+# Runs the check on every push (first runs on GitHub passed in under 20 s).
 # It runs the generator and data-contract test on every push. The full smoke test (scripts/smoke.sh) needs the whole
 # stack (about 5.7 GB of memory plus the images), so it is run locally; see docs/smoke-output.txt.
 name: ci

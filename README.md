@@ -26,7 +26,7 @@ It is a take-home for the assignment "AI-Queryable Health Data System": the core
 
 ## Run
 
-Prerequisites: Docker Engine 23+ (or Docker Desktop) with Compose 2.20+, and about 7 GB of free memory for the containers (measured: roughly 5.6 GB at rest with the default data set, see [docs/smoke-output.txt](docs/smoke-output.txt); on Docker Desktop raise Settings → Resources → Memory to at least 8 GB). The first start builds four images, one of which compiles the Iceberg Kafka connector (a few minutes, with long quiet stretches); later starts are quick. The ports bind to `127.0.0.1` only.
+Prerequisites: Docker Engine 23+ (or Docker Desktop) with Compose 2.20+, and about 7 GB of free memory for the containers (measured: roughly 5.6 GB at rest with the default data set, see [docs/smoke-output.txt](docs/smoke-output.txt); on Docker Desktop raise Settings → Resources → Memory to at least 8 GB). The first start builds three images (the endpoint, the Flink job image and the replay service) and pulls the rest, including the Kafka Connect image with the Iceberg sink, which is published for amd64 and arm64 on GitHub's container registry (`ghcr.io/mvtap/hqs-connect`, built by [a workflow](.github/workflows/publish-connector.yml)). If that image cannot be pulled, Compose compiles the connector itself instead (about 4 minutes on a GitHub runner, with long quiet stretches); later starts are quick. The ports bind to `127.0.0.1` only.
 
 ```bash
 docker compose up
@@ -50,7 +50,7 @@ Query the tables with the Trino CLI (`docker compose exec trino trino`, then `SH
 | `scripts/test-generator.sh` | the generator and the data contract (valid ODCS, every event valid against it, generated files up to date, every column classified) | Docker |
 | `components/<name>/test.sh` | one component in isolation (`seaweedfs`, `polaris`, `trino`, `kafka`, `ingest`, `flink`, `api`; the `api` test also covers the governed metrics and the MCP server) | Docker; `polaris`, `trino`, `seaweedfs` and `kafka` use the default ports, so stop the main stack first |
 
-A GitHub Actions workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `scripts/test-generator.sh` on every push; it is written but has not been run on GitHub yet. The full smoke test needs the whole stack, so it is run locally ([output of the smoke test](docs/smoke-output.txt)).
+A GitHub Actions workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `scripts/test-generator.sh` on every push (it passes on GitHub). The full smoke test needs the whole stack, so it is run locally ([output of the smoke test](docs/smoke-output.txt)).
 
 The tests need `bash`; on Windows use WSL or Git Bash (a `.gitattributes` keeps the shell scripts LF).
 
