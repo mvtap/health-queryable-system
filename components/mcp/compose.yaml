@@ -18,4 +18,4 @@ services:
       timeout: 5s
       retries: 20
       start_period: 3s
-    restart: unless-stopped
+    restart: "no"

@@ -46,7 +46,7 @@ services:
       timeout: 5s
       retries: 40
       start_period: 10s
-    restart: unless-stopped
+    restart: "no"
 
   # One-shot (kept alive so `up --wait` sees it healthy): registers the sink connector (create-or-update).
   connect-setup:

@@ -27,7 +27,7 @@ services:
       timeout: 10s
       retries: 30
       start_period: 5s
-    restart: unless-stopped
+    restart: "no"
 
   # One-shot: declares the topic (safe to run again). Key = user_id, so one user's events keep their order.
   kafka-topics:

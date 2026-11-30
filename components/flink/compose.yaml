@@ -26,7 +26,7 @@ services:
       timeout: 5s
       retries: 40
       start_period: 5s
-    restart: unless-stopped
+    restart: "no"
 
   flink-taskmanager:
     <<: *flink
@@ -34,7 +34,7 @@ services:
     depends_on:
       flink-jobmanager:
         condition: service_healthy
-    restart: unless-stopped
+    restart: "no"
 
   # Submits the curation job and keeps it running: if no job is running (first start, or the JobManager was
   # restarted), it submits again. Kept alive so `up --wait` sees it healthy once the job runs.
@@ -65,4 +65,4 @@ services:
       interval: 2s
       timeout: 5s
       retries: 150
-    restart: unless-stopped
+    restart: "no"
