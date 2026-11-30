@@ -11,7 +11,8 @@ How the requirements below ended up. **Done** = built and tested; **partial** = 
 |---|---|---|
 | FR-N1 (plain-language question, sentence answer plus SQL and rows) | partial | the system has no text route; an MCP client's model asks the governed metrics and writes the sentence, and the tool answer carries the SQL and rows ([ADR 0009](adr/0009-semantic-layer-and-mcp.md)) |
 | FR-N2, FR-N5 (units, range, counts, sparse data) | partial | every metric answer states unit, day range, values behind it and rules, and `no_data_in_range` for no data; the "as of" anchor for relative dates is chosen by the client, not defined by us |
-| FR-N6, N7, N8, N9, N10, N11, N12 (refusals, clarification, determinism, logging, evaluation set) | not built | they depend on the client's model; nothing here enforces or tests them |
+| FR-N6, N7, N8 (no medical diagnosis, refusing unsupported questions, clarification) | partial | written into the MCP guide: no diagnosis and a suggestion to see a professional; a metric that does not exist is refused with the list of metrics; an ambiguous question gets a stated assumption or one short question. Checked by hand with Claude Code on a medical question, an unsupported metric and a relative date; the clarification case was not tried. The model follows the guide: nothing enforces it, no test runs a model, and questions about other people's data are not refused (no access control, FR-E7) |
+| FR-N9, N10, N11, N12 (determinism, friendly errors and response time, logging, evaluation set) | not built | they depend on the client's model, or were not built |
 | FR-N3, FR-N4, FR-N13 | done | the model never writes SQL, only picks a metric and filters; the endpoint works without any model; the model is bounded to the metrics |
 | FR-S3, FR-S5, FR-S2 (coverage, shared definitions, reference questions) | partial | five governed metrics, including `coverage`, used by the endpoint and the MCP server; questions 1, 2, 3, 6 and 9 are answered, 4, 5, 7, 8 and 10 are not (README table) |
 | FR-S6 (a semantic layer with entities and relationships) | partial | governed metrics only; no entity or relationship model |
@@ -20,10 +21,10 @@ How the requirements below ended up. **Done** = built and tested; **partial** = 
 | FR-G8 (imperfections) | partial | all of them except users who change time zone |
 | FR-S4 (day, night, week, month in local time) | partial | day, week and month; no night or hour-of-day grouping |
 | FR-P4 (healthchecks, structured logs, restart recovery) | partial | healthchecks and retries yes; no structured logs; recovery from a restart is tested for Polaris, Trino, the sink and replay, not for Flink |
-| FR-P5 (defaults, amd64 and arm64) | partial | defaults and documented ports yes; the arm64 images were not tested |
+| FR-P5 (defaults, amd64 and arm64) | partial | defaults and documented ports yes; every image is published for both architectures, and each of the 12 images starts and runs its main program on aarch64 under QEMU emulation on an x86 machine. The whole stack was not booted on arm64, and nothing ran on arm64 hardware |
 | FR-P6 (ADRs) | partial | ADRs 0001-0009; the governance approach (OPA or not) is not written |
 | FR-E7 (own-data scoping, small cohorts) | not built | |
-| FR-E8 (under 2 s) | not measured | |
+| FR-E8 (under 2 s) | done | measured on the default data set (91,272 events), on the author's laptop, over HTTP: 13 typical query shapes, repeated queries 0.1 to 0.5 s, the slowest single call 1.37 s (the first `resting_hr`, the heaviest metric); through the MCP server 0.1 to 0.4 s. Not measured on the 100-user, 31-day data set |
 | FR-C3 (message validation, dead-letter queue) | not built | malformed messages are skipped and logged |
 | FR-I5 (ingestion counts) | partial | counts are queryable (layers, `reason` grouping), there is no ingestion report |
 | FR-Q5 (curated as a topic) | partial | curated is written by a stream processor, to Iceberg; not also to a topic |

@@ -170,7 +170,7 @@ A real answer, to the first request with `to` set to `2026-10-02` (from [docs/sm
 }
 ```
 
-Filters: `users`, `from`, `to`, `workout_type`, `sleep_stage`. Layer: `curated` (default), `quarantine` or `all`; the raw layer is not offered (it has none of the rules applied, for engineers, through Trino). Aggregations: `avg`, `min`, `max`, `sum`, `count`, `p50`, `p95`. Grouping: `user`, `day`, `week`, `month`, `reason`. Bad input, and fields the endpoint does not know, get a 422; too many queries in flight a 429; a query over 20 s a 504; the data tables not there yet, or the store unreachable, a 503; any other store failure a 502. `status: no_data_in_range` tells "no readings" apart from a result. "Read-only" here means the endpoint only builds `SELECT`s with bound values; Trino itself has no access control yet.
+Filters: `users`, `from`, `to`, `workout_type`, `sleep_stage`. Layer: `curated` (default), `quarantine` or `all`; the raw layer is not offered (it has none of the rules applied, for engineers, through Trino). Aggregations: `avg`, `min`, `max`, `sum`, `count`, `p50`, `p95`. Grouping: `user`, `day`, `week`, `month`, `reason`. Bad input, and fields the endpoint does not know, get a 422; too many queries in flight a 429; a query over 20 s a 504; the data tables not there yet, or the store unreachable, a 503; any other store failure a 502. `status: no_data_in_range` tells "no readings" apart from a result. "Read-only" here means the endpoint only builds `SELECT`s with bound values; Trino itself has no access control yet. On the default data set, 13 typical queries answered in 0.1 to 0.5 s when repeated, and the slowest single call was 1.4 s (the first `resting_hr`), on the author's laptop (FR-E8).
 
 ### Governed metrics and the MCP server
 
