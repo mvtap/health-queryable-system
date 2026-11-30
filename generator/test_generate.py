@@ -82,6 +82,22 @@ def generated_files_are_current():
     assert not stale, f"generated from the contract but out of date: {stale}. Run scripts/generate-from-contract.sh"
 
 
+def every_column_is_classified():
+    """Every column of every generated table carries its classification as a column comment (so it can be read back)."""
+    gen = load_generator()
+    for path in (gen.OUT["raw"], gen.OUT["curated"]):
+        inside = False
+        for line in path.read_text().splitlines():
+            if line.startswith("CREATE TABLE"):
+                inside = True
+            elif line.startswith(")"):
+                inside = False
+            elif inside:
+                assert "COMMENT 'classification=" in line, f"{path.name}: column without a classification comment: {line.strip()}"
+                label = line.split("classification=")[1].split("'")[0]
+                assert label in LABELS, f"{path.name}: unknown classification {label!r}"
+
+
 def run(seed, violations=1):
     # window spans the DST change on 2026-10-25
     cmd = [sys.executable, str(GEN), "--users", "12", "--days", "5", "--start", "2026-10-22", "--seed", str(seed),
@@ -97,6 +113,7 @@ def check():
     assert len(events) > 1000
 
     generated_files_are_current()
+    every_column_is_classified()
     odcs_errs = sorted(Draft201909Validator(ODCS_SCHEMA).iter_errors(CONTRACT), key=str)
     assert not odcs_errs, f"contract is not valid ODCS v3.2.0: {odcs_errs[0].message}"
     missing = [f"{o['name']}.{b}" for o in OBJECTS.values() for b in unlabelled(o["properties"])]

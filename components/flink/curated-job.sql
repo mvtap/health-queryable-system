@@ -24,26 +24,26 @@ CREATE TEMPORARY TABLE events (
 ) WITH (
   'connector' = 'kafka', 'topic' = '${KAFKA_TOPIC}', 'properties.bootstrap.servers' = 'kafka:9092',
   'properties.group.id' = 'flink-curate', 'scan.startup.mode' = 'group-offsets', 'properties.auto.offset.reset' = 'earliest',
-  'format' = 'json', 'json.timestamp-format.standard' = 'ISO-8601'
+  'format' = 'json', 'json.timestamp-format.standard' = 'ISO-8601', 'json.ignore-parse-errors' = 'true'
 );
 
 CREATE TEMPORARY VIEW heart_rate_first AS
-SELECT `schema_version`, `event_id`, `user_id`, `device_id`, `metric`, `event_ts`, `tz_offset_min`, `value`, `unit`, `quality`, `ingest_ts`, PROCTIME() AS proc2
+SELECT `schema_version`, `event_id`, `user_id`, `device_id`, `metric`, `event_ts`, `tz_offset_min`, `value`, `unit`, `quality`, `ingest_ts`
 FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY proc ASC) AS rn FROM events WHERE metric = 'heart_rate')
 WHERE rn = 1;
 
 CREATE TEMPORARY VIEW steps_first AS
-SELECT `schema_version`, `event_id`, `user_id`, `device_id`, `metric`, `event_ts`, `tz_offset_min`, `value`, `unit`, `quality`, `ingest_ts`, attrs, PROCTIME() AS proc2
+SELECT `schema_version`, `event_id`, `user_id`, `device_id`, `metric`, `event_ts`, `tz_offset_min`, `value`, `unit`, `quality`, `ingest_ts`, attrs
 FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY proc ASC) AS rn FROM events WHERE metric = 'steps')
 WHERE rn = 1;
 
 CREATE TEMPORARY VIEW sleep_stage_first AS
-SELECT `schema_version`, `event_id`, `user_id`, `device_id`, `metric`, `event_ts`, `tz_offset_min`, `value`, `unit`, `quality`, `ingest_ts`, attrs, PROCTIME() AS proc2
+SELECT `schema_version`, `event_id`, `user_id`, `device_id`, `metric`, `event_ts`, `tz_offset_min`, `value`, `unit`, `quality`, `ingest_ts`, attrs
 FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY proc ASC) AS rn FROM events WHERE metric = 'sleep_stage')
 WHERE rn = 1;
 
 CREATE TEMPORARY VIEW workout_first AS
-SELECT `schema_version`, `event_id`, `user_id`, `device_id`, `metric`, `event_ts`, `tz_offset_min`, `value`, `unit`, `quality`, `ingest_ts`, attrs, PROCTIME() AS proc2
+SELECT `schema_version`, `event_id`, `user_id`, `device_id`, `metric`, `event_ts`, `tz_offset_min`, `value`, `unit`, `quality`, `ingest_ts`, attrs
 FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY event_id ORDER BY proc ASC) AS rn FROM events WHERE metric = 'workout')
 WHERE rn = 1;
 
@@ -64,7 +64,9 @@ SELECT
   unit,
   quality,
   CAST(ingest_ts AS TIMESTAMP_LTZ(6)),
-  ARRAY_REMOVE(ARRAY[IF(`value` < 30 OR `value` > 220, 'out_of_range', CAST(NULL AS STRING)), IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING))], CAST(NULL AS STRING))
+  ARRAY_REMOVE(ARRAY[IF(`value` < 30 OR `value` > 220, 'out_of_range', CAST(NULL AS STRING)), IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  '1.4.0',
+  CAST(CURRENT_TIMESTAMP AS TIMESTAMP_LTZ(6))
 FROM heart_rate_first
 WHERE NOT COALESCE((`value` < 30 OR `value` > 220) OR (quality = 'suspect'), FALSE);
 
@@ -83,7 +85,9 @@ SELECT
   unit,
   quality,
   CAST(ingest_ts AS TIMESTAMP_LTZ(6)),
-  ARRAY_REMOVE(ARRAY[IF(`value` < 30 OR `value` > 220, 'out_of_range', CAST(NULL AS STRING)), IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING))], CAST(NULL AS STRING))
+  ARRAY_REMOVE(ARRAY[IF(`value` < 30 OR `value` > 220, 'out_of_range', CAST(NULL AS STRING)), IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  '1.4.0',
+  CAST(CURRENT_TIMESTAMP AS TIMESTAMP_LTZ(6))
 FROM heart_rate_first
 WHERE COALESCE((`value` < 30 OR `value` > 220) OR (quality = 'suspect'), FALSE);
 
@@ -103,6 +107,8 @@ SELECT
   quality,
   CAST(ingest_ts AS TIMESTAMP_LTZ(6)),
   ARRAY_REMOVE(ARRAY[IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  '1.4.0',
+  CAST(CURRENT_TIMESTAMP AS TIMESTAMP_LTZ(6)),
   CAST(ROW(attrs.`interval_s`) AS ROW<`interval_s` INT>)
 FROM steps_first
 WHERE NOT COALESCE((quality = 'suspect'), FALSE);
@@ -123,6 +129,8 @@ SELECT
   quality,
   CAST(ingest_ts AS TIMESTAMP_LTZ(6)),
   ARRAY_REMOVE(ARRAY[IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  '1.4.0',
+  CAST(CURRENT_TIMESTAMP AS TIMESTAMP_LTZ(6)),
   CAST(ROW(attrs.`interval_s`) AS ROW<`interval_s` INT>)
 FROM steps_first
 WHERE COALESCE((quality = 'suspect'), FALSE);
@@ -143,6 +151,8 @@ SELECT
   quality,
   CAST(ingest_ts AS TIMESTAMP_LTZ(6)),
   ARRAY_REMOVE(ARRAY[IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING)), IF(attrs.end_ts <= event_ts, 'bad_interval', CAST(NULL AS STRING)), IF(attrs.end_ts > event_ts AND `value` <> TIMESTAMPDIFF(SECOND, event_ts, attrs.end_ts), 'duration_corrected', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  '1.4.0',
+  CAST(CURRENT_TIMESTAMP AS TIMESTAMP_LTZ(6)),
   CAST(ROW(attrs.`stage`, CAST(attrs.`end_ts` AS TIMESTAMP_LTZ(6)), attrs.`session_id`) AS ROW<`stage` STRING, `end_ts` TIMESTAMP_LTZ(6), `session_id` STRING>)
 FROM sleep_stage_first
 WHERE NOT COALESCE((quality = 'suspect') OR (attrs.end_ts <= event_ts), FALSE);
@@ -162,7 +172,9 @@ SELECT
   unit,
   quality,
   CAST(ingest_ts AS TIMESTAMP_LTZ(6)),
-  ARRAY_REMOVE(ARRAY[IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING)), IF(attrs.end_ts <= event_ts, 'bad_interval', CAST(NULL AS STRING)), IF(attrs.end_ts > event_ts AND `value` <> TIMESTAMPDIFF(SECOND, event_ts, attrs.end_ts), 'duration_corrected', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  ARRAY_REMOVE(ARRAY[IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING)), IF(attrs.end_ts <= event_ts, 'bad_interval', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  '1.4.0',
+  CAST(CURRENT_TIMESTAMP AS TIMESTAMP_LTZ(6)),
   CAST(ROW(attrs.`stage`, CAST(attrs.`end_ts` AS TIMESTAMP_LTZ(6)), attrs.`session_id`) AS ROW<`stage` STRING, `end_ts` TIMESTAMP_LTZ(6), `session_id` STRING>)
 FROM sleep_stage_first
 WHERE COALESCE((quality = 'suspect') OR (attrs.end_ts <= event_ts), FALSE);
@@ -183,6 +195,8 @@ SELECT
   quality,
   CAST(ingest_ts AS TIMESTAMP_LTZ(6)),
   ARRAY_REMOVE(ARRAY[IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING)), IF(attrs.end_ts <= event_ts, 'bad_interval', CAST(NULL AS STRING)), IF(attrs.end_ts > event_ts AND `value` <> TIMESTAMPDIFF(SECOND, event_ts, attrs.end_ts), 'duration_corrected', CAST(NULL AS STRING)), IF(attrs.max_hr < attrs.avg_hr, 'hr_swapped', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  '1.4.0',
+  CAST(CURRENT_TIMESTAMP AS TIMESTAMP_LTZ(6)),
   CAST(ROW(attrs.`type`, CAST(attrs.`end_ts` AS TIMESTAMP_LTZ(6)), CASE WHEN attrs.max_hr < attrs.avg_hr THEN attrs.max_hr ELSE attrs.`avg_hr` END, CASE WHEN attrs.max_hr < attrs.avg_hr THEN attrs.avg_hr ELSE attrs.`max_hr` END, attrs.`kcal`, attrs.`distance_m`) AS ROW<`type` STRING, `end_ts` TIMESTAMP_LTZ(6), `avg_hr` INT, `max_hr` INT, `kcal` INT, `distance_m` INT>)
 FROM workout_first
 WHERE NOT COALESCE((quality = 'suspect') OR (attrs.end_ts <= event_ts), FALSE);
@@ -202,7 +216,9 @@ SELECT
   unit,
   quality,
   CAST(ingest_ts AS TIMESTAMP_LTZ(6)),
-  ARRAY_REMOVE(ARRAY[IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING)), IF(attrs.end_ts <= event_ts, 'bad_interval', CAST(NULL AS STRING)), IF(attrs.end_ts > event_ts AND `value` <> TIMESTAMPDIFF(SECOND, event_ts, attrs.end_ts), 'duration_corrected', CAST(NULL AS STRING)), IF(attrs.max_hr < attrs.avg_hr, 'hr_swapped', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  ARRAY_REMOVE(ARRAY[IF(TIMESTAMPDIFF(SECOND, event_ts, ingest_ts) > 3600, 'late', CAST(NULL AS STRING)), IF(quality = 'suspect', 'device_suspect', CAST(NULL AS STRING)), IF(attrs.end_ts <= event_ts, 'bad_interval', CAST(NULL AS STRING))], CAST(NULL AS STRING)),
+  '1.4.0',
+  CAST(CURRENT_TIMESTAMP AS TIMESTAMP_LTZ(6)),
   CAST(ROW(attrs.`type`, CAST(attrs.`end_ts` AS TIMESTAMP_LTZ(6)), attrs.`avg_hr`, attrs.`max_hr`, attrs.`kcal`, attrs.`distance_m`) AS ROW<`type` STRING, `end_ts` TIMESTAMP_LTZ(6), `avg_hr` INT, `max_hr` INT, `kcal` INT, `distance_m` INT>)
 FROM workout_first
 WHERE COALESCE((quality = 'suspect') OR (attrs.end_ts <= event_ts), FALSE);

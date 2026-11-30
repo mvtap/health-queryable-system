@@ -4,60 +4,60 @@
 -- append-only, so a late event lands in today's partition and past partitions never change again.
 
 CREATE TABLE IF NOT EXISTS lakehouse.raw.heart_rate (
-  schema_version varchar,
-  event_id varchar,
-  user_id varchar,
-  device_id varchar,
-  metric varchar,
-  event_ts timestamp(6) with time zone,
-  tz_offset_min integer,
-  value integer,
-  unit varchar,
-  quality varchar,
-  ingest_ts timestamp(6) with time zone
+  schema_version varchar COMMENT 'classification=internal',
+  event_id varchar COMMENT 'classification=internal',
+  user_id varchar COMMENT 'classification=pseudonymous-id',
+  device_id varchar COMMENT 'classification=pseudonymous-id',
+  metric varchar COMMENT 'classification=internal',
+  event_ts timestamp(6) with time zone COMMENT 'classification=quasi-identifier',
+  tz_offset_min integer COMMENT 'classification=quasi-identifier',
+  value integer COMMENT 'classification=health',
+  unit varchar COMMENT 'classification=internal',
+  quality varchar COMMENT 'classification=internal',
+  ingest_ts timestamp(6) with time zone COMMENT 'classification=quasi-identifier'
 ) WITH (partitioning = ARRAY['day(ingest_ts)']);
 
 CREATE TABLE IF NOT EXISTS lakehouse.raw.steps (
-  schema_version varchar,
-  event_id varchar,
-  user_id varchar,
-  device_id varchar,
-  metric varchar,
-  event_ts timestamp(6) with time zone,
-  tz_offset_min integer,
-  value integer,
-  unit varchar,
-  quality varchar,
-  ingest_ts timestamp(6) with time zone,
-  attrs row(interval_s integer)
+  schema_version varchar COMMENT 'classification=internal',
+  event_id varchar COMMENT 'classification=internal',
+  user_id varchar COMMENT 'classification=pseudonymous-id',
+  device_id varchar COMMENT 'classification=pseudonymous-id',
+  metric varchar COMMENT 'classification=internal',
+  event_ts timestamp(6) with time zone COMMENT 'classification=quasi-identifier',
+  tz_offset_min integer COMMENT 'classification=quasi-identifier',
+  value integer COMMENT 'classification=health',
+  unit varchar COMMENT 'classification=internal',
+  quality varchar COMMENT 'classification=internal',
+  ingest_ts timestamp(6) with time zone COMMENT 'classification=quasi-identifier',
+  attrs row(interval_s integer) COMMENT 'classification=health'
 ) WITH (partitioning = ARRAY['day(ingest_ts)']);
 
 CREATE TABLE IF NOT EXISTS lakehouse.raw.sleep_stage (
-  schema_version varchar,
-  event_id varchar,
-  user_id varchar,
-  device_id varchar,
-  metric varchar,
-  event_ts timestamp(6) with time zone,
-  tz_offset_min integer,
-  value integer,
-  unit varchar,
-  quality varchar,
-  ingest_ts timestamp(6) with time zone,
-  attrs row(stage varchar, end_ts timestamp(6) with time zone, session_id varchar)
+  schema_version varchar COMMENT 'classification=internal',
+  event_id varchar COMMENT 'classification=internal',
+  user_id varchar COMMENT 'classification=pseudonymous-id',
+  device_id varchar COMMENT 'classification=pseudonymous-id',
+  metric varchar COMMENT 'classification=internal',
+  event_ts timestamp(6) with time zone COMMENT 'classification=quasi-identifier',
+  tz_offset_min integer COMMENT 'classification=quasi-identifier',
+  value integer COMMENT 'classification=health',
+  unit varchar COMMENT 'classification=internal',
+  quality varchar COMMENT 'classification=internal',
+  ingest_ts timestamp(6) with time zone COMMENT 'classification=quasi-identifier',
+  attrs row(stage varchar, end_ts timestamp(6) with time zone, session_id varchar) COMMENT 'classification=health'
 ) WITH (partitioning = ARRAY['day(ingest_ts)']);
 
 CREATE TABLE IF NOT EXISTS lakehouse.raw.workout (
-  schema_version varchar,
-  event_id varchar,
-  user_id varchar,
-  device_id varchar,
-  metric varchar,
-  event_ts timestamp(6) with time zone,
-  tz_offset_min integer,
-  value integer,
-  unit varchar,
-  quality varchar,
-  ingest_ts timestamp(6) with time zone,
-  attrs row(type varchar, end_ts timestamp(6) with time zone, avg_hr integer, max_hr integer, kcal integer, distance_m integer)
+  schema_version varchar COMMENT 'classification=internal',
+  event_id varchar COMMENT 'classification=internal',
+  user_id varchar COMMENT 'classification=pseudonymous-id',
+  device_id varchar COMMENT 'classification=pseudonymous-id',
+  metric varchar COMMENT 'classification=internal',
+  event_ts timestamp(6) with time zone COMMENT 'classification=quasi-identifier',
+  tz_offset_min integer COMMENT 'classification=quasi-identifier',
+  value integer COMMENT 'classification=health',
+  unit varchar COMMENT 'classification=internal',
+  quality varchar COMMENT 'classification=internal',
+  ingest_ts timestamp(6) with time zone COMMENT 'classification=quasi-identifier',
+  attrs row(type varchar, end_ts timestamp(6) with time zone, avg_hr integer, max_hr integer, kcal integer, distance_m integer) COMMENT 'classification=health'
 ) WITH (partitioning = ARRAY['day(ingest_ts)']);
