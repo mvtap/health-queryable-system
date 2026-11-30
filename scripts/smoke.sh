@@ -52,6 +52,21 @@ S=$(curl -s "localhost:$CONNECT_PORT/connectors/iceberg-raw/status")
 expect "$(echo "$S" | grep -o '"state":"RUNNING"' | wc -l | tr -d ' ')" 3 "sink connector and its two tasks running"
 curl -s "localhost:$FLINK_PORT/jobs/overview" | grep -q '"state":"RUNNING"' || fail "the Flink curation job is not running"
 expect "$(curl -s "localhost:$API_PORT/health" | field '["status"]')" ok "API health"
+# the MCP server answers a real MCP client (the SDK's, inside its own container): its tools, and the data range it reports
+expect "$(docker compose exec -T mcp python - <<'PY'
+import asyncio, json
+from mcp import ClientSession
+from mcp.client.streamable_http import streamablehttp_client
+async def main():
+    async with streamablehttp_client("http://localhost:8001/mcp") as (r, w, _):
+        async with ClientSession(r, w) as s:
+            await s.initialize()
+            tools = " ".join(sorted(t.name for t in (await s.list_tools()).tools))
+            first = json.loads((await s.call_tool("data_range", {})).content[0].text)["first_day"]
+            print(tools, first)
+asyncio.run(main())
+PY
+)" "data_range describe_metric list_metrics query_metric $(t "SELECT min(CAST(local_ts AS date)) FROM lakehouse.curated.heart_rate")" "MCP tools and the first day of data"
 
 # the endpoint agrees with the tables, for every metric and layer
 for m in $METRICS; do

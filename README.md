@@ -26,7 +26,7 @@ It is a take-home for the assignment "AI-Queryable Health Data System": the core
 
 ## Run
 
-Prerequisites: Docker Engine 23+ (or Docker Desktop) with Compose 2.20+, and about 7 GB of free memory for the containers (measured: roughly 5.6 GB at rest with the default data set, see [docs/smoke-output.txt](docs/smoke-output.txt); on Docker Desktop raise Settings → Resources → Memory to at least 8 GB). The first start pulls every image from the registry, including the five this project publishes for amd64 and arm64 on GitHub's container registry (`ghcr.io/mvtap/hqs-*`: the endpoint, the MCP server, the Flink job image, the replay service and Kafka Connect with the Iceberg sink; built by [a workflow](.github/workflows/publish-images.yml) from this repository). If one of them cannot be pulled (offline, not published), Compose builds it from the repository instead; compiling the connector then takes about 4 minutes on a GitHub runner, and the other three about 2.5 minutes together on a laptop. Later starts are quick. The ports bind to `127.0.0.1` only.
+Prerequisites: Docker Engine 23+ (or Docker Desktop) with Compose 2.20+, and about 7 GB of free memory for the containers (measured: roughly 5.6 GB at rest with the default data set, see [docs/smoke-output.txt](docs/smoke-output.txt); on Docker Desktop raise Settings → Resources → Memory to at least 8 GB). The first start pulls every image from the registry, including the five this project publishes for amd64 and arm64 on GitHub's container registry (`ghcr.io/mvtap/hqs-*`: the endpoint, the MCP server, the Flink job image, the replay service and Kafka Connect with the Iceberg sink; built by [a workflow](.github/workflows/publish-images.yml) from this repository). If one of them cannot be pulled (offline, not published), Compose builds it from the repository instead; compiling the connector then takes about 4 minutes on a GitHub runner, and the other three about 2.5 minutes together on a laptop. Measured from an empty Docker image cache with no build at all: every event was in the tables 204 s after `docker compose up` (about 6 GB of images pulled, on the author's laptop and connection). Later starts are quick. The ports bind to `127.0.0.1` only.
 
 ```bash
 docker compose up
@@ -174,10 +174,9 @@ curl -s -X POST localhost:8000/metrics/disrupted_night/query -H 'Content-Type: a
 
 The thresholds were measured on the generated data, not guessed: a resting heart rate needs 30 awake samples outside sleep and workouts (the minimum on the data is 74), a step-goal day needs heart-rate data in 18 of 24 hours (the minimum is 23), and a night is disrupted by 5 awakenings, over 60 min awake, efficiency under 85% or under 6 h asleep, which flags 14.6% of nights, inside the generator's 10 to 15% target. On this data the first two exclude no day that has data (device-off gaps are whole days with no readings, which are absent from the answers); they are guards. See [ADR 0009](docs/adr/0009-semantic-layer-and-mcp.md).
 
-**The MCP server** ([`components/mcp`](components/mcp)) exposes four tools, `data_range`, `list_metrics`, `describe_metric` and `query_metric`, and a [guide](components/mcp/guide.md) for the model (the steps, question-to-call examples, what to say when the data does not support an answer, no medical advice), over streamable HTTP at `http://127.0.0.1:8001/mcp`. It only calls the endpoint, so a model picks a metric and filters and never writes SQL. It is optional, to keep the default boot unchanged:
+**The MCP server** ([`components/mcp`](components/mcp)) exposes four tools, `data_range`, `list_metrics`, `describe_metric` and `query_metric`, and a [guide](components/mcp/guide.md) for the model (the steps, question-to-call examples, what to say when the data does not support an answer, no medical advice), over streamable HTTP at `http://127.0.0.1:8001/mcp`. It only calls the endpoint, so a model picks a metric and filters and never writes SQL. It starts with the rest of the stack; to use it, point an MCP client at it:
 
 ```bash
-docker compose --profile mcp up -d mcp                                    # with the stack running
 claude mcp add --transport http health-metrics http://127.0.0.1:8001/mcp   # Claude Code; other MCP clients take the same URL
 ```
 
@@ -219,7 +218,7 @@ Each decision has an ADR with the options compared, the strongest dissent, and w
 
 ### The smallest variant
 
-For this data (about 91,000 events, a few MB of Parquet) the stack is heavy: 18 services (12 of them stay running, plus the optional MCP server) and about 5.6 GB. The smallest thing that meets the core is a script that writes micro-batches to Iceberg with PyIceberg, plus one engine and one endpoint, in three or four containers. I kept the larger stack because streaming ingestion and a contract-driven curated layer are what I wanted to show, and because the topic lets raw and curated fail independently. The ADRs name the fallbacks and what would trigger them: a PyIceberg consumer instead of the connector (ADR 0004), and the same generated rules run as a scheduled Trino job instead of Flink (ADR 0005).
+For this data (about 91,000 events, a few MB of Parquet) the stack is heavy: 18 services (13 of them stay running) and about 5.6 GB. The smallest thing that meets the core is a script that writes micro-batches to Iceberg with PyIceberg, plus one engine and one endpoint, in three or four containers. I kept the larger stack because streaming ingestion and a contract-driven curated layer are what I wanted to show, and because the topic lets raw and curated fail independently. The ADRs name the fallbacks and what would trigger them: a PyIceberg consumer instead of the connector (ADR 0004), and the same generated rules run as a scheduled Trino job instead of Flink (ADR 0005).
 
 ## Known limits
 

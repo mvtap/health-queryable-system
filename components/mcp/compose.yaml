@@ -1,8 +1,7 @@
-# MCP server over the governed metrics. Optional: it starts only with the profile (`docker compose --profile mcp up -d`),
-# so the default `docker compose up` is unchanged. Listens on 127.0.0.1 only; no authentication (loopback, read-only).
+# MCP server over the governed metrics. Listens on 127.0.0.1 only; no authentication (loopback, read-only).
+# Point an MCP client at http://127.0.0.1:8001/mcp (README).
 services:
   mcp:
-    profiles: ["mcp"]
     build: .
     # Published image (amd64 and arm64, .github/workflows/publish-images.yml): pulled when it exists, built from this folder when it
     # does not (offline, not published yet). `up --build` always builds.

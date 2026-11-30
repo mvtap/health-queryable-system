@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 fail() { echo "FAIL: $*"; "${DC[@]}" logs api 2>&1 | tail -5 | cut -c1-400; exit 1; }
 # other host ports than the defaults, so this test also runs while the main stack is up
 export SEAWEEDFS_PORT=18333 POLARIS_PORT=18181 TRINO_PORT=18080 API_PORT=18000 MCP_PORT=18001
-DC=(docker compose -p hqs-api --profile mcp -f test.compose.yaml)
+DC=(docker compose -p hqs-api -f test.compose.yaml)
 trap '"${DC[@]}" down -v >/dev/null 2>&1' EXIT
 "${DC[@]}" up -d --build --wait --wait-timeout 300 >/dev/null 2>&1 || "${DC[@]}" up -d --build --wait --wait-timeout 300
 sql() { "${DC[@]}" exec -T trino trino --execute "$1" >/dev/null 2>&1 || fail "trino: $1"; }
